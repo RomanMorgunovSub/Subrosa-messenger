@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.util.Properties
 
 plugins {
@@ -5,6 +6,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services") apply false
 }
+
+// The version code in one place: defaultConfig uses it, and so does the
+// per-ABI arithmetic at the bottom of this file. Two copies of this number
+// is how a split APK ends up with a version code that disagrees with the
+// universal one.
+val subrosaVersionCode = 8
 
 // A project path containing non-ASCII characters silently breaks the Gradle
 // test worker on Windows, and the failure looks nothing like its cause: every
@@ -153,7 +160,7 @@ android {
         // and for Android's own upgrade check; versionName is what users see.
         // 1.1.0 rather than 1.0.1 because dropping Firebase and Play Services
         // changes what the app is, not just how it behaves.
-        versionCode = 8
+        versionCode = subrosaVersionCode
         versionName = "1.1.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -311,8 +318,67 @@ android {
     // starts clean and only fails on genuinely new lint errors from here on,
     // rather than blocking on unrelated legacy findings this change didn't
     // introduce. Regenerate with `./gradlew updateLintBaseline` if it drifts.
+    // Native WebRTC is 41 MB of a 62 MB APK, because it ships for four ABIs
+    // while any one device runs exactly one. Measured on the published 1.1.4
+    // foss APK: x86_64 12.3 MB, x86 11.8, arm64-v8a 11.0, armeabi-v7a 6.3,
+    // everything else 20.1. So an arm64 download is about 31 MB instead of 62.
+    //
+    // The universal APK is still built, and is still what F-Droid gets:
+    // fdroidserver produces one APK per metadata entry, so a recipe cannot
+    // express a split. It is also the right answer for anyone who does not
+    // know their device's ABI.
+    // Off by default, on for a release build:
+    //   ./gradlew assembleFossRelease -PsubrosaAbiSplits=true
+    //
+    // Default-off for two reasons. A day-to-day debug build would otherwise
+    // produce five APKs instead of one for no benefit, and F-Droid's builders
+    // pass no such property, so what they build is bit-for-bit the same
+    // single APK with version code 8 that the pinned recipe already expects.
+    // Nothing about the open submission moves because of this file.
+    splits {
+        abi {
+            isEnable = project.findProperty("subrosaAbiSplits") == "true"
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     lint {
         baseline = file("lint-baseline.xml")
+    }
+}
+
+// Each ABI-specific APK needs its own version code, and the scheme has to
+// survive every future release without a collision.
+//
+// The universal APK keeps the plain version code, so the F-Droid recipe and
+// the human-readable numbering do not move: 1.1.4 is 8 there, as it already
+// is. Each ABI adds a fixed thousand: 1008 armeabi-v7a, 2008 arm64-v8a,
+// 3008 x86, 4008 x86_64. The next release is 9, 1009, 2009, 3009, 4009 --
+// within one ABI the number always increases, and no two releases can ever
+// produce the same number, which an offset of +1..+4 would do at the tenth
+// release.
+//
+// Installing a different ABI's APK over an existing one is a downgrade by
+// this scheme and Android will refuse it. That is deliberate: a device that
+// has the arm64 build should keep getting arm64 builds, and switching
+// channels is an uninstall, not a silent sideways move.
+val subrosaAbiVersionCodeOffsets = mapOf(
+    "armeabi-v7a" to 1000,
+    "arm64-v8a" to 2000,
+    "x86" to 3000,
+    "x86_64" to 4000,
+)
+
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters
+                .firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
+                ?.identifier
+            output.versionCode.set(subrosaVersionCode + (subrosaAbiVersionCodeOffsets[abi] ?: 0))
+        }
     }
 }
 
