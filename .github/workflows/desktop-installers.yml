@@ -119,7 +119,11 @@ jobs:
           dirs=""
           for d in desktop/build /c/subrosa_desktop_build; do [ -d "$d" ] && dirs="$dirs $d"; done
           echo "searching:$dirs"
-          find $dirs -path '*compose/binaries*' -type f             \( -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.dmg' \) -print0             | xargs -0 -I{} cp {} out/
+          # Exclude the app image. createDistributable, which the WebRTC check
+          # above needs, leaves binaries/main/app/Subrosa/Subrosa.exe behind --
+          # that is the launcher, not an installer, and it carries no version,
+          # so collecting it fails the version check below.
+          find $dirs -path '*compose/binaries*' -not -path '*/binaries/main/app/*' -type f             \( -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.dmg' \) -print0             | xargs -0 -I{} cp {} out/
           ls -l out
           [ -n "$(ls -A out)" ] || { echo "ERROR: no installer was produced"; exit 1; }
           bad=0
