@@ -126,10 +126,9 @@ written to `C:\subrosa_desktop_build\compose\binaries\main\{exe,msi}\`;
 The installer's version is the **desktop** version (`1.0.2` today), which is a
 separate number from the Android `versionName`.
 
-Known: the Windows build declares the WebRTC native only for `windows-x86_64`
-(`desktop/build.gradle.kts`); Linux and macOS installers are built from the same
-code but this has never been run on those systems, so **calls on Linux/macOS are
-unverified**.
+**The WebRTC native is now selected for the machine doing the build** (`desktop/build.gradle.kts`), the same way the ffmpeg binary is: `windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `macos-x86_64` or `macos-aarch64`. Until 2026-11-22 it was hardcoded to `windows-x86_64`, so the Linux and macOS installers CI built carried no libwebrtc at all and calls could not work on them — without anything failing to say so. The workflow now fails if the packaged image for a runner does not contain that runner's native.
+
+Still unverified, and a different claim from the one above: **an actual call between two Linux or two macOS clients has never been made.** The native is present and the image is checked; nobody has placed the call. There is no Linux or macOS machine in this project to do it on.
 
 ## 6. Checksums before upload
 

@@ -68,11 +68,38 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.15.0")
     implementation("net.java.dev.jna:jna-platform:5.15.0")
 
-    // WebRTC — JNI wrapper around native libwebrtc. Java API classes (no classifier)
-    // plus the Windows-only native binary classifier for now (dev machine);
-    // revisit for cross-platform packaging.
+    // WebRTC — JNI wrapper around native libwebrtc. The Java API classes carry no
+    // classifier; the native binary comes from a per-platform one, chosen for the
+    // machine doing the build, exactly as the ffmpeg binary below is.
+    //
+    // This was hardcoded to windows-x86_64 with a note saying "revisit for
+    // cross-platform packaging". The consequence was not a build failure, which is
+    // why it survived: the Linux and macOS installers built in CI came out with no
+    // libwebrtc in them at all, so calls could not work there while every other
+    // feature did. docs/RELEASE_CHECKLIST.md has been carrying that as a known
+    // unverified item for two releases.
+    //
+    // Published classifiers for 0.14.0, checked against Maven Central rather than
+    // assumed: windows-x86_64, linux-x86_64, linux-aarch64, macos-x86_64,
+    // macos-aarch64. There is no 32-bit and no Windows-on-ARM native, so those
+    // stay unsupported — the same limitation the ffmpeg selection below has.
     implementation("dev.onvoid.webrtc:webrtc-java:0.14.0")
-    implementation(group = "dev.onvoid.webrtc", name = "webrtc-java", version = "0.14.0", classifier = "windows-x86_64")
+    val webrtcNative = System.getProperty("os.name").lowercase().let { os ->
+        val arm = System.getProperty("os.arch").lowercase().let {
+            it.contains("aarch64") || it.contains("arm64")
+        }
+        when {
+            os.contains("win") -> "windows-x86_64"
+            os.contains("mac") -> if (arm) "macos-aarch64" else "macos-x86_64"
+            else -> if (arm) "linux-aarch64" else "linux-x86_64"
+        }
+    }
+    implementation(
+        group = "dev.onvoid.webrtc",
+        name = "webrtc-java",
+        version = "0.14.0",
+        classifier = webrtcNative,
+    )
 
     // JAVE2 — Java wrapper around bundled ffmpeg binaries (jave-all-deps
     // includes windows+linux native binaries, no separate ffmpeg install

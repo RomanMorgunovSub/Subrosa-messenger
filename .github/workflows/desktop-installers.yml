@@ -69,6 +69,35 @@ jobs:
         working-directory: desktop
         run: ./gradlew packageDistributionForCurrentOS --no-daemon
 
+      # The native libwebrtc used to be requested for windows-x86_64 only, so the
+      # Linux and macOS installers were built, uploaded and never carried a WebRTC
+      # native at all: calls could not work on them, and nothing failed to say so.
+      # This step is the guard, not the fix -- it fails the job if the image for
+      # this runner does not contain the classifier for this runner.
+      - name: Verify the WebRTC native for this OS is in the image
+        shell: bash
+        run: |
+          set -uo pipefail
+          case "${{ runner.os }}" in
+            Windows) want=windows-x86_64 ;;
+            Linux)   want=linux-x86_64 ;;
+            macOS)   if [ "$(uname -m)" = "arm64" ]; then want=macos-aarch64; else want=macos-x86_64; fi ;;
+            *) echo "unknown runner.os"; exit 1 ;;
+          esac
+          dirs=""
+          for d in desktop/build /c/subrosa_desktop_build; do [ -d "$d" ] && dirs="$dirs $d"; done
+          echo "searching:$dirs for webrtc-java-*.jar"
+          found=$(find $dirs -name 'webrtc-java-*.jar' -printf '%f\n' 2>/dev/null || find $dirs -name 'webrtc-java-*.jar' -exec basename {} \;)
+          echo "$found" | sort -u
+          # Compose appends a content hash to every jar it copies into the image
+          # (webrtc-java-0.14.0-windows-x86_64-a07119d552b6....jar), so match the
+          # prefix, not the exact file name. Checked against a real local image.
+          if ! echo "$found" | grep -q "webrtc-java-0.14.0-$want"; then
+            echo "::error::the packaged image has no $want WebRTC native, so calls cannot work on this OS"
+            exit 1
+          fi
+          echo "OK: $want native is present"
+
       - name: Collect installers, check version, write SHA256SUMS
         shell: bash
         run: |
