@@ -65,9 +65,13 @@ jobs:
         if: runner.os != 'Windows'
         run: chmod +x desktop/gradlew
 
+      # createDistributable is NOT a dependency of packageDistributionForCurrentOS:
+      # the package tasks hand jpackage their own temporary input directory and
+      # leave no app image behind. The image is what the next step inspects, and
+      # asking for it here costs nothing on top of a build that has already run.
       - name: Package installers for this OS
         working-directory: desktop
-        run: ./gradlew packageDistributionForCurrentOS --no-daemon
+        run: ./gradlew createDistributable packageDistributionForCurrentOS --no-daemon
 
       # The native libwebrtc used to be requested for windows-x86_64 only, so the
       # Linux and macOS installers were built, uploaded and never carried a WebRTC
@@ -87,8 +91,13 @@ jobs:
           dirs=""
           for d in desktop/build /c/subrosa_desktop_build; do [ -d "$d" ] && dirs="$dirs $d"; done
           echo "searching:$dirs for webrtc-java-*.jar"
-          found=$(find $dirs -name 'webrtc-java-*.jar' -printf '%f\n' 2>/dev/null || find $dirs -name 'webrtc-java-*.jar' -exec basename {} \;)
-          echo "$found" | sort -u
+          # -printf is GNU find; macOS ships BSD find, which does not have it.
+          found=$(find $dirs -name 'webrtc-java-*.jar' -exec basename {} \; | sort -u)
+          echo "$found"
+          if [ -z "$found" ]; then
+            echo "no webrtc jar anywhere under:$dirs -- here is what the image dir holds:"
+            find $dirs -path '*compose/binaries*' -maxdepth 6 -type d | head -40
+          fi
           # Compose appends a content hash to every jar it copies into the image
           # (webrtc-java-0.14.0-windows-x86_64-a07119d552b6....jar), so match the
           # prefix, not the exact file name. Checked against a real local image.
