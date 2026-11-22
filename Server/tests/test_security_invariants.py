@@ -322,7 +322,7 @@ async def test_token_pending_survives_disconnect_until_real_ack(running_server):
     await asyncio.sleep(0.2)
 
     # Recipient was offline -- message must still be queued, not dropped.
-    assert token in server.token_pending
+    assert await wait_until(lambda: token in server.token_pending)
 
     # Reconnect as the SAME identity (not a fresh connect_and_register(),
     # which would mint a brand-new random keypair/fingerprint and so a
@@ -336,7 +336,7 @@ async def test_token_pending_survives_disconnect_until_real_ack(running_server):
     await asyncio.sleep(0.2)
 
     # Resubscribing redelivers but does NOT itself clear the pending copy.
-    assert token in server.token_pending
+    assert await wait_until(lambda: token in server.token_pending)
 
     await recipient2.send(json.dumps({"type": "anon_delivery_ack", "token": token}))
     await asyncio.sleep(0.2)
@@ -381,7 +381,7 @@ async def test_spent_token_replay_rejected(running_server):
     await asyncio.sleep(0.2)
     await recipient.send(json.dumps({"type": "anon_delivery_ack", "token": token}))
     await asyncio.sleep(0.2)
-    assert token in server.spent_tokens
+    assert await wait_until(lambda: token in server.spent_tokens)
 
     # Replay: same token used again for a brand new anon_message.
     await sender.send(json.dumps({
@@ -2994,7 +2994,7 @@ async def test_federation_malformed_non_dict_json_does_not_kill_handler(running_
                             "from": canonical_fingerprint("SOMESENDER")},
             }))
             await asyncio.sleep(0.3)
-            assert "malformed-probe-1" in server.delivered_msg_ids
+            assert await wait_until(lambda: "malformed-probe-1" in server.delivered_msg_ids)
         finally:
             await ws.close()
     finally:
@@ -3043,7 +3043,7 @@ async def test_federation_unhashable_msg_id_rejected(running_server):
                 "payload": {"id": "after-listid-probe", "type": "message", "text": "y", "from": sender},
             }))
             await asyncio.sleep(0.3)
-            assert "after-listid-probe" in server.delivered_msg_ids
+            assert await wait_until(lambda: "after-listid-probe" in server.delivered_msg_ids)
             assert len(_read_pending_rows(to)) == 1  # only the valid one stored
         finally:
             await ws.close()
@@ -3182,7 +3182,7 @@ async def test_federation_failed_send_safe_does_not_poison_dedup(running_server)
 
             await ws.send(frame)  # retry -- must be allowed to actually succeed
             await asyncio.sleep(0.3)
-            assert "fedfailsend-dup-1" in server.delivered_msg_ids
+            assert await wait_until(lambda: "fedfailsend-dup-1" in server.delivered_msg_ids)
         finally:
             await ws.close()
     finally:
@@ -3223,7 +3223,7 @@ async def test_federation_db_store_failure_status_does_not_poison_dedup(running_
 
             await ws.send(frame)
             await asyncio.sleep(0.3)
-            assert "fed-dbfail-dup-1" in server.delivered_msg_ids
+            assert await wait_until(lambda: "fed-dbfail-dup-1" in server.delivered_msg_ids)
             assert len(_read_pending_rows(to)) == 1
         finally:
             await ws.close()
@@ -5267,7 +5267,7 @@ async def test_federation_malformed_frame_does_not_close_connection(running_serv
                 "payload": {"id": "s638-stayalive-good", "type": "message", "text": "x", "from": sender},
             }))
             await asyncio.sleep(0.3)
-            assert "s638-stayalive-good" in server.delivered_msg_ids
+            assert await wait_until(lambda: "s638-stayalive-good" in server.delivered_msg_ids)
             assert len(_read_pending_rows(to)) == 1
         finally:
             await ws.close()
@@ -5671,7 +5671,7 @@ async def test_federation_peer_direct_anon_type_on_own_connection_is_noop(runnin
                             "from": canonical_fingerprint("SOMESENDER")},
             }))
             await asyncio.sleep(0.3)
-            assert "open6-noop-probe" in server.delivered_msg_ids
+            assert await wait_until(lambda: "open6-noop-probe" in server.delivered_msg_ids)
         finally:
             await ws.close()
     finally:
@@ -6061,7 +6061,7 @@ async def test_successful_register_commits_consistent_state(running_server):
     ws, fp, priv, pub_der = await connect_and_register(running_server, device_id="s639-consistent")
     try:
         await asyncio.sleep(0.2)
-        assert fp in server.clients
+        assert await wait_until(lambda: fp in server.clients)
         assert server.clients[fp]["ws"] is not None
         assert fp in server.authenticated_users.values()
     finally:
@@ -6232,7 +6232,7 @@ async def test_failed_register_cleanup_does_not_mutate_existing_session(running_
                                   recovery_code=codes[0])
     await register(ws_a, pub_der, device_id_a, extra=extra_a)
     await asyncio.sleep(0.2)
-    assert candidate in server.clients
+    assert await wait_until(lambda: candidate in server.clients)
     original_ws_entry = server.clients[candidate]["ws"]
 
     try:
@@ -6251,7 +6251,7 @@ async def test_failed_register_cleanup_does_not_mutate_existing_session(running_
         await asyncio.sleep(0.3)
 
         # Device A's legitimate session must be completely untouched.
-        assert candidate in server.clients
+        assert await wait_until(lambda: candidate in server.clients)
         assert server.clients[candidate]["ws"] is original_ws_entry
         assert server.authenticated_users.get(original_ws_entry) == candidate
     finally:
@@ -6373,7 +6373,7 @@ async def test_successful_register_then_register_bundle_still_works(running_serv
             "bundle": {"ik": "IK", "spk": "SPK", "opks": [{"id": "s640-opk1"}]},
         }))
         await asyncio.sleep(0.3)
-        assert fp in server.prekey_bundles
+        assert await wait_until(lambda: fp in server.prekey_bundles)
         assert server.prekey_bundles[fp]["bundle"]["opks"] == [{"id": "s640-opk1"}]
     finally:
         await ws.close()
@@ -6787,7 +6787,7 @@ async def test_unprotected_mode_registration_unchanged(running_server):
         ws, fp, _, _ = await connect_and_register(running_server, device_id="s641-unprotected")
         try:
             await asyncio.sleep(0.2)
-            assert fp in server.clients
+            assert await wait_until(lambda: fp in server.clients)
         finally:
             await ws.close()
     finally:
@@ -12257,7 +12257,7 @@ async def test_offline_offer_triggers_fcm_wakeup(running_server):
             "sdp": _sdp_of_len(300), "is_video": False, "is_group": False,
         }))
         await asyncio.sleep(0.2)
-        assert offline_fp in called_with
+        assert await wait_until(lambda: offline_fp in called_with)
     finally:
         server.schedule_fcm_wakeup = real_scheduler
         await a_ws.close()
@@ -12914,7 +12914,7 @@ async def test_disconnect_removes_clients_entry_and_token(running_server):
     await drain_until(ws, "register_ok")
     await ws.send(json.dumps({"type": "register_fcm", "fcm_token": "disc-token-" + "d" * 100}))
     await asyncio.sleep(0.2)
-    assert fp in server.clients
+    assert await wait_until(lambda: fp in server.clients)
     assert server.clients[fp].get("fcm_token")
     await ws.close()
     await asyncio.sleep(0.3)
@@ -16721,7 +16721,7 @@ async def test_fed_forward_max_legitimate_payload_relays(running_server):
         try:
             await ws.send(json.dumps({"type": "federated_forward", "to": to, "payload": payload}))
             await asyncio.sleep(0.3)
-            assert "s662-max-1" in server.delivered_msg_ids
+            assert await wait_until(lambda: "s662-max-1" in server.delivered_msg_ids)
             assert len(_read_pending_rows(to)) == 1
         finally:
             await ws.close()
