@@ -131,6 +131,55 @@ Known: the Windows build declares the WebRTC native only for `windows-x86_64`
 code but this has never been run on those systems, so **calls on Linux/macOS are
 unverified**.
 
+## 5a. Per-ABI APKs (optional, and off unless asked for)
+
+Native WebRTC ships for four ABIs while any one device runs one, which is 41 MB
+of a 62 MB APK. Measured on the published 1.1.4 `foss` APK: `x86_64` 12.3 MB,
+`x86` 11.8, `arm64-v8a` 11.0, `armeabi-v7a` 6.3, everything else 20.1.
+
+Splitting is **off by default**, deliberately: a day-to-day debug build would
+otherwise produce five APKs for no benefit, and F-Droid's builders pass no such
+property, so what they build stays the single APK with version code 8 that the
+pinned recipe expects. Turn it on for a release:
+
+```bash
+./gradlew assembleFossRelease -PsubrosaAllowUnpinnedRelease=true -PsubrosaAbiSplits=true
+```
+
+Result on 2026-11-22, measured with `aapt2 dump badging`:
+
+| File | Size | versionCode |
+|---|---|---|
+| `app-foss-universal-release.apk` | 61.7 MB | 8 |
+| `app-foss-arm64-v8a-release.apk` | 31.3 MB | 2008 |
+| `app-foss-armeabi-v7a-release.apk` | 26.5 MB | 1008 |
+| `app-foss-x86-release.apk` | 32.0 MB | 3008 |
+| `app-foss-x86_64-release.apk` | 32.5 MB | 4008 |
+
+Without the flag the output is one `app-foss-release.apk`, version code 8,
+carrying all four ABIs — identical to what is published today.
+
+**The version-code scheme.** The universal APK keeps the plain version code, so
+the F-Droid recipe and the human-readable numbering never move. Each ABI adds a
+fixed thousand, so the next release is 9, 1009, 2009, 3009, 4009. Within one ABI
+the number always increases and no two releases can collide; an offset of +1..+4
+would collide at the tenth release.
+
+**Installing one ABI's APK over another is a downgrade** under this scheme and
+Android refuses it. That is deliberate — a device on the arm64 build keeps
+getting arm64 builds — but it means switching between them is an uninstall, and
+anyone who publishes these has to say so.
+
+Where each file goes:
+
+- **F-Droid**: the universal APK, built without the flag. `fdroidserver` produces
+  one APK per metadata entry, so a recipe cannot express a split.
+- **The website** (`subrosa.apk`): the universal APK. One link that works on
+  every device is worth more there than 30 MB saved, and the download page has
+  no way to ask what ABI the visitor has.
+- **GitHub release**: all five, named as above. Someone who knows their device
+  can take half the download.
+
 ## 6. Checksums before upload
 
 ```bash
