@@ -14,7 +14,7 @@ TOTP-защищённое чтение логов сервера — отдел�
 
 Использование:
     python3 admin_logs.py setup                  # один раз, привязывает секрет
-    python3 admin_logs.py logs                    # docker-compose logs (по умолчанию)
+    python3 admin_logs.py logs                    # docker compose logs (по умолчанию)
     python3 admin_logs.py logs --source file --log-file /var/log/subrosa/server.log
     python3 admin_logs.py setup --force            # перевыпустить (нужен текущий код)
 """
@@ -192,7 +192,7 @@ def cmd_logs(args) -> int:
     record_attempt(secret_file, True)
 
     if args.source == "docker":
-        cmd = ["docker-compose", "logs", "--tail", str(args.tail), args.service]
+        cmd = ["docker", "compose", "logs", "--tail", str(args.tail), args.service]
         result = subprocess.run(cmd, cwd=args.compose_dir)
         return result.returncode
     else:

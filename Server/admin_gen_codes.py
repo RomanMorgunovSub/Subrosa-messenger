@@ -72,6 +72,22 @@ ACCESS_CODE_HASH_PREFIX  = "sha256:"
 _ACCESS_CODE_HASH_RE     = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
+def open_db(path: str):
+    """Plain sqlite3, or SQLCipher when DB_ENCRYPTION_KEY_HEX is set — exactly as server.py opens the
+    same file. Without this the tool failed with "file is not a database" on any encrypted database,
+    which is what deploy/install.sh creates by default."""
+    key = os.environ.get("DB_ENCRYPTION_KEY_HEX", "").strip()
+    if not key:
+        return sqlite3.connect(path)
+    try:
+        import sqlcipher3 as driver
+    except ImportError:
+        raise SystemExit("DB_ENCRYPTION_KEY_HEX is set but sqlcipher3 is not installed (pip install sqlcipher3-binary)")
+    conn = driver.connect(path)
+    conn.execute(f"PRAGMA key = \"x'{key}'\"")
+    return conn
+
+
 def generate_code() -> str:
     return secrets.token_hex(ACCESS_CODE_RANDOM_BYTES).upper()
 
@@ -133,7 +149,7 @@ def main() -> int:
         print("count must be positive")
         return 1
 
-    with sqlite3.connect(DB_PATH) as conn:
+    with open_db(DB_PATH) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS server_access_codes (
                 code       TEXT PRIMARY KEY,

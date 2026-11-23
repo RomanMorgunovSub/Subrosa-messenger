@@ -11,13 +11,21 @@ Companion to [AUDIT_TARGET.md](AUDIT_TARGET.md) (which commit/tag this describes
 
 ---
 
-## 1. Clone at the audit target
+## 1. Get the source
+
+The public repository is temporarily unavailable, so the source is distributed as an archive
+(`git archive` of the release tag `v1.1.4`):
 
 ```bash
-git clone https://github.com/MoRoKonst/Subrosa-messenger.git
-cd Subrosa-messenger
-git checkout audit-2026-08
+curl -fLO https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz
+echo "55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de  subrosa-src-1.1.4.tar.gz" | sha256sum -c
+tar xzf subrosa-src-1.1.4.tar.gz
+cd subrosa-1.1.4
 ```
+
+**This is not the audit target.** The audit target is the tag `audit-2026-08` (see
+`AUDIT_TARGET.md`); no archive of that tag is published at the time of writing — ask the
+maintainer for one (with its checksum) before relying on the commit-level references below.
 
 ## 2. Server — Profile A: minimal local protocol environment (no TLS, no real deployment)
 

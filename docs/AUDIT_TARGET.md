@@ -16,7 +16,7 @@ rewrite of this one.
 
 | Field | Value |
 |---|---|
-| Repository | https://github.com/MoRoKonst/Subrosa-messenger |
+| Source | Repository temporarily unavailable. Release `v1.1.4` as an archive: https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz (SHA-256 `55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de`). **The audit-target tag `audit-2026-08` is not part of this archive**; no archive of it is published at the time of writing — ask the maintainer. |
 | Commit | see `git rev-list -n 1 audit-2026-08` at handoff time — intentionally not hardcoded here to avoid the self-referential chicken-and-egg problem of a file needing to name the commit it's part of. |
 | Tag | `audit-2026-08` |
 | Android `versionCode` / `versionName` | 3 / 1.0 |
@@ -54,8 +54,6 @@ rewrite of this one.
 
 ## How to reproduce this exact state
 
-```
-git clone https://github.com/MoRoKonst/Subrosa-messenger.git
-cd Subrosa-messenger
-git checkout audit-2026-08
-```
+The public repository is temporarily unavailable, so `git clone` / `git checkout audit-2026-08` do not
+work right now. Ask the maintainer for a source archive of the tag `audit-2026-08` and its SHA-256.
+The release `v1.1.4` archive (a different, later tree) is described in `AUDIT_SETUP.md` §1.

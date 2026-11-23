@@ -109,7 +109,7 @@ The **Android client and server are open-source today**. Your IT or security tea
 
 The desktop client is feature-complete internally but not yet published to the repository — treat it as closed-source until it ships; this overview will be updated the day it's public.
 
-Repository: **https://github.com/MoRoKonst/Subrosa-messenger**
+Source: the public repository is temporarily unavailable; release `v1.1.4` is published as a checksummed archive, **https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz** (SHA-256 `55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de`).
 
 For a firm handling privileged material, this auditability is not a bonus — it is the baseline requirement. You do not have to trust our word; you can verify.
 

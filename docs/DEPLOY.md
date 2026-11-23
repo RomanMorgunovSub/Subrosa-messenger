@@ -18,13 +18,25 @@ section** (before them the documented path did not build: stale pinned apt
 package in the Dockerfile, a BOM that made nginx refuse its config).
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git openssl curl
+sudo apt-get update && sudo apt-get install -y openssl curl
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker "$USER"     # then log out and back in
-git clone https://github.com/MoRoKonst/Subrosa-messenger.git subrosa
-cd subrosa/deploy
+curl -fLO https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz
+echo "55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de  subrosa-src-1.1.4.tar.gz" | sha256sum -c
+tar xzf subrosa-src-1.1.4.tar.gz
+cd subrosa-1.1.4/deploy
 SERVER_URL=wss://your-domain bash install.sh
 ```
+
+The source comes as an archive rather than from `git clone` because the public
+repository is temporarily unavailable. The archive is `git archive` of the tag
+`v1.1.4`, i.e. the tree the published binaries were built from. **Do not skip the
+`sha256sum -c` line**: it must print `subrosa-src-1.1.4.tar.gz: OK`. The same checksum
+is published on the site (home page and `https://subrosamessenger.com/SHA256SUMS`);
+note that this only protects against a corrupted or swapped download if you compare
+against a copy you got through a different route than the archive itself. There has been
+no external security audit of this code. All later paths in this guide are relative to
+the extracted `subrosa-1.1.4/` directory.
 
 `install.sh` checks Docker, generates a **self-signed** certificate if
 `deploy/certs/` has none (phones will not trust it: put a real one there, see
@@ -34,14 +46,19 @@ unreadable, and it cannot be added to an existing database later**), starts the
 stack and waits for the healthcheck. Running it again changes nothing that
 exists: `.env` and certificates are kept (verified by checksum).
 
-Known limitation, found by this run: with `SERVER_ACCESS_PROTECTED=true` the
-current `server.py` crashes at start (`UnboundLocalError: ... 'os'` in
-`start_server()`), so access codes cannot be used yet and `install.sh` leaves
-protection off. Until that is fixed, anyone who can reach the server can
-register on it.
+Registration is **open** after `install.sh` (`SERVER_ACCESS_PROTECTED` is left empty): anyone
+who can reach the server can create an account on it, and the server says so at start. Setting
+`SERVER_ACCESS_PROTECTED=true` in `../.env` and recreating the container works in 1.1.4 (checked:
+the server starts and logs "registration gated by access code"; an earlier crash with this setting
+was fixed before 1.1.4). **But** in 1.1.4 `admin_gen_codes.py` cannot create codes on the encrypted
+database `install.sh` sets up (`sqlite3.DatabaseError: file is not a database`); the fix is in the
+repository after 1.1.4 and not yet in a published archive. Until then access-code protection cannot
+be used with the default install.
 
-Not measured: a message delivered from a phone. What was verified is the
-WebSocket handshake through nginx (the server's `challenge` frame arrives).
+Verified on 2026-11-23 on a clean Ubuntu 24.04.5 VM (1 vCPU / 2 GB, VirtualBox): the commands above
+and `install.sh` run to a healthy stack, and two scripted clients registered through nginx and one
+relayed a message to the other. Not verified: a message from a real phone. The certificate
+`install.sh` generates is self-signed — phones do not trust it.
 
 ## Manual steps (same result, step by step)
 
@@ -144,7 +161,7 @@ cd /path/to/Subrosa/project
 cp /etc/letsencrypt/live/your-domain.com/fullchain.pem ./certs/cert.pem
 cp /etc/letsencrypt/live/your-domain.com/privkey.pem ./certs/key.pem
 chown $USER:$USER ./certs/*.pem
-docker-compose restart nginx
+docker compose restart nginx
 EOF
 
 sudo chmod +x /etc/letsencrypt/renewal-hooks/post/Subrosa-renewal.sh
@@ -153,8 +170,8 @@ sudo chmod +x /etc/letsencrypt/renewal-hooks/post/Subrosa-renewal.sh
 ### 5. Start Server
 
 ```bash
-docker-compose up -d
-docker-compose logs -f
+docker compose up -d
+docker compose logs -f
 ```
 
 ---
@@ -251,11 +268,11 @@ resources:
 
 ```bash
 # All services
-docker-compose logs -f
+docker compose logs -f
 
 # Specific service
-docker-compose logs -f subrosa-server
-docker-compose logs -f nginx
+docker compose logs -f subrosa-server
+docker compose logs -f nginx
 ```
 
 ### Reading logs with a TOTP gate
@@ -264,11 +281,11 @@ docker-compose logs -f nginx
 messenger app or protocol) that wraps log reading behind a TOTP code, so
 that even someone with shell access to the box can't read logs without
 also having the authenticator. One-time setup, then use it instead of
-`docker-compose logs` directly:
+`docker compose logs` directly:
 
 ```bash
 python3 Server/admin_logs.py setup                 # once, prints the secret — save it offline
-python3 Server/admin_logs.py logs                    # prompts for the current code, then runs docker-compose logs
+python3 Server/admin_logs.py logs                    # prompts for the current code, then runs docker compose logs
 python3 Server/admin_logs.py logs --source file --log-file /var/log/subrosa/server.log
 ```
 
@@ -281,14 +298,14 @@ the backup-import TOTP in `docs/ISSUE_backup_identity_hijack.md`).
 ### Stop Server
 
 ```bash
-docker-compose down
+docker compose down
 # Data persists in the subrosa-data volume
 ```
 
 ### Restart Server
 
 ```bash
-docker-compose restart
+docker compose restart
 ```
 
 ### Update Server
@@ -297,9 +314,10 @@ docker-compose restart
 schema changes cannot be undone; if the update goes wrong, the backup is the way
 back. See *Database Backup* below, and do not skip it.
 
-`deploy/upgrade.sh` does the whole sequence (record current commit, consistent
-backup and read-back, pull, rebuild, wait for the healthcheck, print the
-rollback commands if it fails):
+For an install from a `git` checkout, `deploy/upgrade.sh` does the whole sequence
+(record current commit, consistent backup and read-back, pull, rebuild, wait for the
+healthcheck, print the rollback commands if it fails); it does not work on an archive
+install (see below):
 
 ```bash
 bash deploy/upgrade.sh
@@ -313,11 +331,19 @@ bash deploy/upgrade.sh
 Manual equivalent:
 
 ```bash
-# 1. back up first (next section), then:
-git pull
-docker-compose build --no-cache
-docker-compose up -d
+# 1. back up first (next section). There is no `git pull` for an archive install:
+#    download and verify the new archive (curl + sha256sum -c, as in the fast path),
+#    extract it into a NEW directory, carry over the configuration and certificate, rebuild:
+mkdir new && tar xzf subrosa-src-NEW.tar.gz -C new
+cp subrosa-OLD/.env new/subrosa-NEW/.env
+cp -r subrosa-OLD/deploy/certs new/subrosa-NEW/deploy/certs
+cd new/subrosa-NEW/deploy && docker compose up -d --build
 ```
+
+Tested on 2026-11-23 with the same 1.1.4 archive extracted a second time (no newer version exists
+yet): the stack came back healthy and the database volume was kept (2 identities before, 2 after).
+`deploy/upgrade.sh` needs a `git` checkout (`git rev-parse`) and therefore **does not work on an
+archive install**; use the steps above.
 
 The database carries a schema version stamp. If you roll back to an **older**
 server while the database was already migrated by a newer one, the server
@@ -518,10 +544,10 @@ sudo systemctl stop apache2
 
 ```bash
 # Validate nginx config
-docker-compose exec nginx nginx -t
+docker compose exec nginx nginx -t
 
 # Check logs
-docker-compose logs nginx
+docker compose logs nginx
 ```
 
 ### Certificate Issues
@@ -537,8 +563,8 @@ openssl x509 -in certs/cert.pem -noout -dates
 ### WebSocket Connection Fails
 
 1. Check firewall allows port 443
-2. Verify nginx is running: `docker-compose ps`
-3. Check logs: `docker-compose logs nginx`
+2. Verify nginx is running: `docker compose ps`
+3. Check logs: `docker compose logs nginx`
 4. Test connectivity: `openssl s_client -connect your-domain.com:443`
 
 ### WebSocket Returns 400 Behind Cloudflare (Fresh Zones)
@@ -643,9 +669,7 @@ arriving to 0.84 s.
 docker pull nginx:1.25-alpine
 docker pull python:3.11-slim
 
-# Review new commits in this repository
-git fetch origin
-git log --oneline origin/main -10
+# Check the site for a newer source archive (subrosamessenger.com)
 ```
 
 ### 5. Monitoring (Optional)
@@ -662,7 +686,7 @@ curl -i https://your-domain.com/health || echo "Server offline"
 ## Contact & Support
 
 For issues or questions:
-- Check logs: `docker-compose logs`
+- Check logs: `docker compose logs`
 - Review SECURITY.md for threat model
 - Read ARCHITECTURE.md for technical details
 - File issues on GitHub
@@ -673,22 +697,22 @@ For issues or questions:
 
 ```bash
 # Start server
-docker-compose up -d
+docker compose up -d
 
 # Stop server
-docker-compose down
+docker compose down
 
 # View logs
-docker-compose logs -f
+docker compose logs -f
 
 # Restart specific service
-docker-compose restart subrosa-server
+docker compose restart subrosa-server
 
 # Rebuild after code changes
-docker-compose build --no-cache && docker-compose up -d
+docker compose build --no-cache && docker compose up -d
 
 # Enter server shell (debug)
-docker-compose exec subrosa-server sh
+docker compose exec subrosa-server sh
 
 # Backup database
 docker run --rm -v subrosa-data:/data -v $(pwd):/backup \
