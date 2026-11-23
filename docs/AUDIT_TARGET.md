@@ -16,7 +16,7 @@ rewrite of this one.
 
 | Field | Value |
 |---|---|
-| Source | Repository temporarily unavailable. Release `v1.1.4` as an archive: https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz (SHA-256 `55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de`). **The audit-target tag `audit-2026-08` is not part of this archive**; no archive of it is published at the time of writing — ask the maintainer. |
+| Source | Repository temporarily unavailable. The audit target is published as an archive: https://subrosamessenger.com/subrosa-src-audit-2026-08.tar.gz (SHA-256 `fd3d2c37caa5ca85bf773a6ee23a42f7f798caa30170435a1e6cb1f28833264b`), which is `git archive` of the tag below. Release `v1.1.4` and the later deployment fixes are separate archives and are *not* the audit target. |
 | Commit | see `git rev-list -n 1 audit-2026-08` at handoff time — intentionally not hardcoded here to avoid the self-referential chicken-and-egg problem of a file needing to name the commit it's part of. |
 | Tag | `audit-2026-08` |
 | Android `versionCode` / `versionName` | 3 / 1.0 |
@@ -55,5 +55,17 @@ rewrite of this one.
 ## How to reproduce this exact state
 
 The public repository is temporarily unavailable, so `git clone` / `git checkout audit-2026-08` do not
-work right now. Ask the maintainer for a source archive of the tag `audit-2026-08` and its SHA-256.
-The release `v1.1.4` archive (a different, later tree) is described in `AUDIT_SETUP.md` §1.
+work right now. The tag is published as an archive instead:
+
+```bash
+curl -fLO https://subrosamessenger.com/subrosa-src-audit-2026-08.tar.gz
+echo "fd3d2c37caa5ca85bf773a6ee23a42f7f798caa30170435a1e6cb1f28833264b  subrosa-src-audit-2026-08.tar.gz" | sha256sum -c
+tar xzf subrosa-src-audit-2026-08.tar.gz && cd subrosa-audit-2026-08
+```
+
+It unpacks the tree of commit `759b26fbce2e2604c4f680eaf6af98d14539db56`. Because the archive is built from the tag, the
+copy of this file inside it cannot name its own commit — that is why the Commit row above sends you
+to `git rev-list`; with the archive, the commit id in this paragraph is the answer. The checksum is
+served by the same host as the archive, so it detects a corrupted or swapped download and nothing
+more; `git archive` is also not bit-reproducible across git versions, so treat the checksum as
+naming this file and the commit id as naming the tree.

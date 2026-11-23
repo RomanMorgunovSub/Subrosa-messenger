@@ -21,22 +21,27 @@ package in the Dockerfile, a BOM that made nginx refuse its config).
 sudo apt-get update && sudo apt-get install -y openssl curl
 curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker "$USER"     # then log out and back in
-curl -fLO https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz
-echo "55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de  subrosa-src-1.1.4.tar.gz" | sha256sum -c
-tar xzf subrosa-src-1.1.4.tar.gz
-cd subrosa-1.1.4/deploy
+curl -fLO https://subrosamessenger.com/subrosa-src-2026-11-23.tar.gz
+curl -fLO https://subrosamessenger.com/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar xzf subrosa-src-2026-11-23.tar.gz
+cd subrosa-src-2026-11-23/deploy
 SERVER_URL=wss://your-domain bash install.sh
 ```
 
 The source comes as an archive rather than from `git clone` because the public
-repository is temporarily unavailable. The archive is `git archive` of the tag
-`v1.1.4`, i.e. the tree the published binaries were built from. **Do not skip the
-`sha256sum -c` line**: it must print `subrosa-src-1.1.4.tar.gz: OK`. The same checksum
-is published on the site (home page and `https://subrosamessenger.com/SHA256SUMS`);
-note that this only protects against a corrupted or swapped download if you compare
-against a copy you got through a different route than the archive itself. There has been
-no external security audit of this code. All later paths in this guide are relative to
-the extracted `subrosa-1.1.4/` directory.
+repository is temporarily unavailable. This archive is release `v1.1.4` plus the
+deployment fixes that made the commands in this guide run as written; the published
+Android and desktop binaries were built from `v1.1.4` itself, which stays available
+unchanged as `subrosa-src-1.1.4.tar.gz` (that one, not this one, is the corresponding
+source for those binaries). **Do not skip the verification step**: it must print
+`subrosa-src-2026-11-23.tar.gz: OK`. The checksum is also shown on the site's home page, which is
+worth comparing against — but note that the checksum and the archive come from the same
+host either way, so this detects a corrupted or swapped download and not a compromised
+host; `git archive` is not bit-reproducible across git versions either, so the checksum
+names this file rather than the tree. There has been no external security audit of this
+code. All later paths in this guide are relative to the extracted `subrosa-src-2026-11-23/`
+directory.
 
 `install.sh` checks Docker, generates a **self-signed** certificate if
 `deploy/certs/` has none (phones will not trust it: put a real one there, see

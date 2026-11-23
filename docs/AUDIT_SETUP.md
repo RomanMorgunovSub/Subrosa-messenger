@@ -14,18 +14,25 @@ Companion to [AUDIT_TARGET.md](AUDIT_TARGET.md) (which commit/tag this describes
 ## 1. Get the source
 
 The public repository is temporarily unavailable, so the source is distributed as an archive
-(`git archive` of the release tag `v1.1.4`):
+(`git archive` of the audit-target tag `audit-2026-08`, commit `759b26fbce2e2604c4f680eaf6af98d14539db56`):
 
 ```bash
-curl -fLO https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz
-echo "55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de  subrosa-src-1.1.4.tar.gz" | sha256sum -c
-tar xzf subrosa-src-1.1.4.tar.gz
-cd subrosa-1.1.4
+curl -fLO https://subrosamessenger.com/subrosa-src-audit-2026-08.tar.gz
+echo "fd3d2c37caa5ca85bf773a6ee23a42f7f798caa30170435a1e6cb1f28833264b  subrosa-src-audit-2026-08.tar.gz" | sha256sum -c
+tar xzf subrosa-src-audit-2026-08.tar.gz
+cd subrosa-audit-2026-08
 ```
 
-**This is not the audit target.** The audit target is the tag `audit-2026-08` (see
-`AUDIT_TARGET.md`); no archive of that tag is published at the time of writing — ask the
-maintainer for one (with its checksum) before relying on the commit-level references below.
+That `sha256sum -c` line must print `OK`. This archive **is** the audit target described in
+`AUDIT_TARGET.md`, so every commit-level reference in these documents applies to it directly.
+Two caveats, stated so you do not have to discover them: the checksum and the archive are served
+by the same host, so comparing them only detects a corrupted or swapped download, not a
+compromised host — ask the maintainer over a different channel if that matters to you; and
+`git archive` output is not bit-reproducible across git versions, so the checksum identifies
+*this file*, while the commit id above identifies the tree.
+
+Later work is published separately as `subrosa-src-2026-11-23.tar.gz` (release `v1.1.4` plus the deployment fixes); it is a
+different, later tree and is **not** the audit target.
 
 ## 2. Server — Profile A: minimal local protocol environment (no TLS, no real deployment)
 

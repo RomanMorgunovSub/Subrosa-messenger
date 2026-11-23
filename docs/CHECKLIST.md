@@ -4,9 +4,9 @@ Use this checklist before deploying Subrosa to production.
 
 ## Pre-Deployment (Development)
 
-- [ ] Get the source (the repository is temporarily unavailable): `curl -fLO https://subrosamessenger.com/subrosa-src-1.1.4.tar.gz`
-- [ ] Verify it: `echo "55ee56b2d91fdea3c1c6e0badad54f856f55b101b0d6f32b4003f7e74d2ee1de  subrosa-src-1.1.4.tar.gz" | sha256sum -c` (must print `OK`), then `tar xzf subrosa-src-1.1.4.tar.gz`
-- [ ] Enter directory: `cd subrosa-1.1.4`
+- [ ] Get the source (the repository is temporarily unavailable): `curl -fLO https://subrosamessenger.com/subrosa-src-2026-11-23.tar.gz`
+- [ ] Verify it: `curl -fLO https://subrosamessenger.com/SHA256SUMS && sha256sum --ignore-missing -c SHA256SUMS` (must print `subrosa-src-2026-11-23.tar.gz: OK`)
+- [ ] Unpack and enter: `tar xzf subrosa-src-2026-11-23.tar.gz && cd subrosa-src-2026-11-23`
 - [ ] Copy environment (repo root): `cp .env.example .env`
 - [ ] Enter deploy directory: `cd deploy` (all commands below run from here)
 - [ ] Verify Docker installed: `docker --version && docker compose version`
