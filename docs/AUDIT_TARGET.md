@@ -16,13 +16,13 @@ rewrite of this one.
 
 | Field | Value |
 |---|---|
-| Source | Repository temporarily unavailable. The audit target is published as an archive: https://subrosamessenger.com/subrosa-src-audit-2026-08.tar.gz (SHA-256 `fd3d2c37caa5ca85bf773a6ee23a42f7f798caa30170435a1e6cb1f28833264b`), which is `git archive` of the tag below. Release `v1.1.4` and the later deployment fixes are separate archives and are *not* the audit target. |
+| Source | Browse: https://subrosamessenger.com/code/subrosa/ — clone: `git clone https://subrosamessenger.com/git/subrosa.git` (read-only mirror, self-hosted since 2026-11-26; the GitHub account is suspended and under appeal). The audit target itself is published as an archive: https://subrosamessenger.com/subrosa-src-audit-2026-08.tar.gz (SHA-256 `fd3d2c37caa5ca85bf773a6ee23a42f7f798caa30170435a1e6cb1f28833264b`), which is `git archive` of the tag below. Release `v1.1.4` and the later deployment fixes are separate archives and are *not* the audit target. |
 | Commit | see `git rev-list -n 1 audit-2026-08` at handoff time — intentionally not hardcoded here to avoid the self-referential chicken-and-egg problem of a file needing to name the commit it's part of. |
 | Tag | `audit-2026-08` |
 | Android `versionCode` / `versionName` | 3 / 1.0 |
 | Server version | not independently versioned — tracked by commit hash above (`Server/server.py`) |
 | Dependencies lock state | `Server/requirements-lock.txt` — exact pinned versions, verified against both a clean local install and the actual production VPS. `Server/requirements.txt` (the deployment-facing file) still uses `>=` ranges deliberately; use the lock file when reproducibility matters, per [AUDIT_SETUP.md](AUDIT_SETUP.md). Android dependencies are exact-pinned in `app/build.gradle.kts` / `gradle/libs.versions.toml` already. |
-| CI status at this commit | All required checks green (Build, Semgrep SAST, CodeQL × 2, Server syntax check, Server security regression tests, Gitleaks) — see the Actions run for this commit. |
+| CI status at this commit | All required checks were green when the tag was cut (Build, Semgrep SAST, CodeQL × 2, Server syntax check, Server security regression tests, Gitleaks). **A third party cannot currently verify that.** The run logs lived in GitHub Actions, and the account holding them was suspended on 2026-11-22; the appeal is open. CodeQL and OpenSSF Scorecard are GitHub-only and are not running anywhere at present. Treat this row as an unverified claim until the account is restored or the checks are re-run elsewhere. |
 | Date | 2026-08-27 |
 
 ## What's included at this commit

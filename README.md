@@ -165,7 +165,9 @@ The easiest way to self-host Subrosa is with Docker and Docker Compose.
 
 **Quick Start:**
 ```bash
-# 1. Get the source (the public repository is temporarily unavailable)
+# 1. Get the source. Either clone the repository:
+#      git clone https://subrosamessenger.com/git/subrosa.git
+#    or take the checksummed archive, which is what the deployment docs verify:
 curl -fLO https://subrosamessenger.com/subrosa-src-2026-11-23.tar.gz
 curl -fLO https://subrosamessenger.com/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS   # must print OK
@@ -292,8 +294,8 @@ No rebuild required. In the app:
 ### Steps
 
 ```bash
-# The public repository is temporarily unavailable; see docs/DEPLOY.md for the
-# checksummed source archive, then from the extracted directory:
+# From a clone (git clone https://subrosamessenger.com/git/subrosa.git) or from the
+# checksummed source archive described in docs/DEPLOY.md:
 
 # Debug APK
 ./gradlew assembleDebug
@@ -321,7 +323,7 @@ signingConfigs {
 
 ## Quick Start
 
-1. Install the APK from [the project site](https://subrosamessenger.com/) and verify its SHA-256 against the checksum shown there (the GitHub repository is temporarily unavailable).
+1. Install the APK from [the project site](https://subrosamessenger.com/) and verify its SHA-256 against the checksum shown there.
 2. Open the app and register a username and password.
 3. Share your invite code with a contact (`bc:<base64url-encoded>`).
 4. Verify your contact's fingerprint out-of-band (optional but recommended).

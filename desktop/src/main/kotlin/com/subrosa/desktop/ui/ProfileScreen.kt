@@ -696,7 +696,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenTotp: () -> Unit = {}, onOpenSecurit
                     label   = s.profileSourceCode,
                     onClick = {
                         try {
-                            java.awt.Desktop.getDesktop().browse(java.net.URI("https://github.com/MoRoKonst/Subrosa-messenger"))
+                            java.awt.Desktop.getDesktop().browse(java.net.URI("https://subrosamessenger.com/code/subrosa/"))
                         } catch (_: Exception) {}
                     }
                 ) {

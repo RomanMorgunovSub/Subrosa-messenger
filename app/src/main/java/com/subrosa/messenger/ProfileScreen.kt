@@ -1193,7 +1193,7 @@ fun GeneralSettingsScreen(
                             onClick = {
                                 try {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/MoRoKonst/Subrosa-messenger"))
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://subrosamessenger.com/code/subrosa/"))
                                     )
                                 } catch (_: Exception) {}
                             },
