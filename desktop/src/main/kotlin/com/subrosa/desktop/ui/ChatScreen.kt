@@ -537,6 +537,17 @@ fun ChatScreen(
         }
     }
 
+    // Local "seen" flush — clears this contact's chat-list badge as soon as
+    // the chat is on screen in a focused window, with no dwell. Separate
+    // from the read-receipt dwell below on purpose: the badge is this
+    // device's own bookkeeping and nothing about it reaches the peer, while
+    // a receipt is a claim made to someone else. Keyed on messages.size too,
+    // so content arriving while the chat is already open is covered without
+    // every incoming callback having to remember to do it.
+    LaunchedEffect(contact, AppFocusTracker.isFocused, messages.size) {
+        if (AppFocusTracker.isFocused) ChatStorage.markIncomingAsSeen(myId, contact)
+    }
+
     // Read-receipt dwell flush — mirrors Telegram Desktop: only once the
     // window has held focus continuously for AppFocusTracker.READ_DWELL_MS
     // (see that object's own comment) do currently-unread incoming messages

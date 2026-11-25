@@ -305,8 +305,20 @@ object UserStorage {
 
     // ─── Language ─────────────────────────────────────────────────────────────
 
+    /** The UI language: what the user picked, or English.
+     *
+     *  Defaulted to "ru" until 2026-11-23 — nobody chose Russian, it was just
+     *  the author's language, and a reviewer, an auditor or any non-Russian
+     *  user opened the client in a language they could not read. An explicit
+     *  choice still wins and survives here the moment ProfileScreen's toggle
+     *  writes it.
+     *
+     *  Note the deliberate difference from Android, which defaults to the
+     *  DEVICE's language and only falls back to English when that is not
+     *  Russian (see its own UserStorage.getLanguage(), changed for the F-Droid
+     *  reviewer). The desktop client defaults to English unconditionally. */
     fun getLanguage(): String {
-        return DesktopStorage.get("app_language") ?: "ru"
+        return DesktopStorage.get("app_language") ?: "en"
     }
 
     fun setLanguage(langCode: String) {

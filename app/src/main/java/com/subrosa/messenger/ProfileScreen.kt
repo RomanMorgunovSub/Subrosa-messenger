@@ -429,6 +429,12 @@ fun ProfileScreen(
             Toast.makeText(context, s.profileInvalidOrExpiredCode, Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
+        // Scanning your own QR is the same case as pasting your own invite
+        // code in ChatsScreen — a valid code that must not become a contact.
+        if (inviteData.fingerprint.equals(UserStorage.getUserId(context), ignoreCase = true)) {
+            Toast.makeText(context, s.chatsOwnInviteCode, Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
         val fixedKey = inviteData.publicKey.replace('-', '+').replace('_', '/')
         ChatStorage.addContact(context, inviteData.fingerprint)
         ChatStorage.saveContactPublicKey(context, inviteData.fingerprint, fixedKey)

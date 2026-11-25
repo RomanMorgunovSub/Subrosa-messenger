@@ -401,7 +401,18 @@ fun ChatsScreen(
                     if (inviteCode.isNotBlank()) {
                         try {
                             val inviteData = InviteCodeManager.parseInviteCode(inviteCode.trim())
-                            if (inviteData != null && InviteCodeManager.verifyInviteCode(inviteData)) {
+                            // Your own code verifies correctly — it just must
+                            // not become a contact. It used to add "yourself"
+                            // as an ordinary peer, and the self-chat that
+                            // produced round-tripped every message through the
+                            // server. Saved messages are a local feature.
+                            val isOwnInvite = inviteData != null &&
+                                inviteData.fingerprint.equals(UserStorage.getUserId(context), ignoreCase = true)
+                            if (isOwnInvite) {
+                                android.widget.Toast.makeText(
+                                    context, s.chatsOwnInviteCode, android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else if (inviteData != null && InviteCodeManager.verifyInviteCode(inviteData)) {
                                 val fingerprint = inviteData.fingerprint
                                 val fixedKey = inviteData.publicKey.replace('-', '+').replace('_', '/')
                                 val decodedName = inviteData.displayName.ifBlank { fingerprint }
@@ -428,7 +439,7 @@ fun ChatsScreen(
                                 ).show()
                             } else {
                                 android.widget.Toast.makeText(
-                                    context, "Неверный или истёкший инвайт-код", android.widget.Toast.LENGTH_SHORT
+                                    context, s.chatsInvalidOrExpiredInvite, android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             }
                         } catch (e: Exception) {

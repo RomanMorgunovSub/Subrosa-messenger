@@ -77,7 +77,10 @@ fun ChatsScreen(
     val unreadCounts = remember {
         mutableStateMapOf<String, Int>().also { map ->
             ChatStorage.getContacts().forEach { fp ->
-                val cnt = ChatStorage.loadMessages(myId, fp).count { !it.isOwn && !it.isRead }
+                // Counted on isSeen (local "has the user looked at this
+                // chat"), NOT isRead (the read receipt, which only lands
+                // after a 30s focus dwell) — see StoredMessage.isSeen.
+                val cnt = ChatStorage.loadMessages(myId, fp).count { !it.isOwn && !it.isSeen }
                 if (cnt > 0) map[fp] = cnt
             }
         }
@@ -799,6 +802,16 @@ private fun AddContactDialog(
         }
         if (!InviteCodeManager.verifyInviteCode(data)) {
             error = s.chatsInvalidOrExpiredLink
+            return@LaunchedEffect
+        }
+        // Your own code is a valid, correctly signed code — it just must not
+        // become a contact. Pasting it used to add "yourself" as an ordinary
+        // peer, and the resulting self-chat worked by round-tripping every
+        // message through the server, which is the one place this product
+        // exists to keep data away from. Saved messages are a local feature,
+        // not a conversation with a contact.
+        if (data.fingerprint.equals(WebSocketClient.myFingerprint, ignoreCase = true)) {
+            error = s.chatsOwnInviteCode
             return@LaunchedEffect
         }
         preview = data

@@ -46,6 +46,8 @@ not expected to change), **Open/undecided** (a real gap someone still needs to m
 | KL-31 | `anon_message` payload carried sender/recipient pair in plaintext next to the token | High (metadata leak) | Fixed (2026-08-29 — `sealPacketForRecipient()`; federation by-fingerprint fallback traded away) | — |
 | KL-32 | Server could identify `anon_message` sender via the authenticated connection that submitted it | High (metadata leak, live not just logged) | Mitigated (2026-08-29 — sender cert + de-identified `anon_channel`; recipient side, first-contact, and global network-timing correlation remain out of scope — see SECURITY.md item 32 for exact boundary; server-side signing-key pin is a manual per-deployment step, cert verification not yet enforced) | — |
 | KL-33 | Deleted/compromised contact's outstanding tokens kept routing, and `session_init` did real session/key work before the content-level "still a contact" check ran | Medium | Fixed (2026-08-29 — `unsubscribe_tokens` + local-only `ChatStorage` block list, both wired into `forgetContact()`) | — |
+| KL-34 | Desktop: opening a received video circle or file hands a decrypted copy to the OS default application, which keeps its own record of it | Low–Medium (Desktop only) | Open/by-design | — |
+| KL-35 | Opening a received location reveals the coordinates to OpenStreetMap from the user's own IP, outside the app's transport (both clients; Android's tile requests also name the app in the User-Agent) | Medium | Open/documented | — |
 
 Full writeups: **currently-open items** in [SECURITY.md § Known Limitations](SECURITY.md#known-limitations),
 **fully-resolved items** (Status = Fixed above) in [SECURITY_CHANGELOG.md](SECURITY_CHANGELOG.md) —
@@ -424,3 +426,60 @@ Scope: three checks that found real defects on Android, run on the desktop clien
 | S15-2 | Timestamp reset when history is loaded (Android analogue: S13-1) | **Checked in code, not vulnerable.** `StoredMessage.timestamp` defaults to `System.currentTimeMillis()` (`ChatStorage.kt:33`) — the same dangerous default that caused S13-1 — but both constructors that rebuild a message from persisted data pass it explicitly: `ChatStorage.kt:117` (`timestamp = obj.getLong("timestamp")`) and `BackupManager.kt:507` (restore). The remaining `StoredMessage(` call sites create new messages, where "now" is correct. Expiry (`ChatStorage.kt:110`) therefore uses the original time | — | Not a vulnerability; the default stays a trap for future code. Not covered by a test |
 | S15-3 | Attachment temp files (`KL-10`) | **Confirmed, and not all paths are covered by the existing mitigation.** Opening a file/video decrypts to a temp file, wipes it after 5 minutes (`ATTACHMENT_TEMP_FILE_TTL_MS`) and on JVM shutdown with `secureDelete` — a hard crash or kill before either fires leaves plaintext (that is the documented `KL-10`). Other plaintext temp files use a plain `delete()`, i.e. recoverable: incoming voice transcoding (`AudioTranscoder.kt`: `subrosa_voice_in_*.bin` / `_out_*.wav`), video-circle thumbnails (`ChatScreen.kt`: `Subrosa_vcthumb_in_*`/`_out_*`), and the outgoing video-circle recorder's frame directory in `java.io.tmpdir` (`DesktopVideoCircleRecorder.kt`, `deleteRecursively`). Those are short-lived but not overwritten and have no shutdown hook | Low | Open for the paths not using `secureDelete`; `KL-10` row unchanged |
 
+
+### KL-34 — desktop attachments are opened by the OS default application
+
+Observed live on Windows, 2026-11-23: a received video circle plays in VLC,
+not inside Subrosa. That is what the code does. `ChatScreen.kt` decrypts the
+blob to a temp file (`Subrosa_vc_*.mp4`, `Subrosa_*_<name>`) and calls
+`Desktop.getDesktop().open(...)`, then secure-deletes it after
+`ATTACHMENT_TEMP_FILE_TTL_MS` (5 minutes) and again from a JVM shutdown hook.
+The desktop client has no in-app video player; voice messages do play in-app.
+
+The file content is therefore short-lived (KL-10 covers the case where a hard
+kill beats both deletions). What is **not** short-lived is what the external
+application records about it: a player's own recent-items list, Windows
+Recent/Jump List entries, Explorer MRU, a thumbnail cache, and any crash or
+session state the player writes. Secure-deleting our temp file does not reach
+any of those. The residue is metadata — a filename, a timestamp, sometimes a
+thumbnail — not plaintext message content, and it names Subrosa, which is
+itself the problem for a user whose threat model includes someone reading
+their disk.
+
+No fix is claimed. An in-app player for video circles would remove the handoff
+for the common case; it is not written. Images and voice messages are already
+rendered and played inside the app and never reach another program. Users who need this gone
+today have to open attachments on a machine whose shell and player history
+they control, or not open them at all.
+
+### KL-35 — a received location is opened on a third-party map service
+
+`ChatScreen.kt`'s geo row ("Открыть в картах") calls
+`Desktop.getDesktop().browse()` on
+`https://www.openstreetmap.org/?mlat=<lat>&mlon=<lon>&zoom=17`. The click
+therefore does three things the user may not expect: it reveals the received
+coordinates to openstreetmap.org, it does so from the user's real IP over the
+system browser's own stack (not Subrosa's transport, and not Tor even when the
+client's Tor option is on), and it writes the coordinates into browser history
+as a URL. The coordinates themselves arrived end-to-end encrypted; this is a
+leak of them afterwards, by the receiving user's own action.
+
+OpenStreetMap was chosen over Google Maps deliberately, and the request
+carries no account identity. It is still a third party learning a location
+that was sent privately, correlated with an IP and a timestamp.
+
+Android is affected too, differently, so this row is not desktop-only. Tapping
+a received location opens `MapDialog` (`MapView.kt`), which renders osmdroid
+with `TileSourceFactory.MAPNIK` — tiles fetched from OpenStreetMap's servers
+for the area around those coordinates, again from the user's own IP and
+outside the app's transport. `Configuration.userAgentValue` is set to the
+package name, so those requests identify the application as
+`com.subrosa.messenger` by name. Nothing is fetched until the user taps:
+neither client renders a map for an incoming location on its own. The dialog's
+"open in maps" button then hands a `geo:` URI to whatever maps application is
+installed, which on most devices means Google.
+
+Not fixed on either platform. Options, none implemented: ship no map at all and
+offer "copy coordinates", proxy tiles through the user's own server, or warn
+before the first fetch. Severity is bounded by the fact that it takes a
+deliberate tap, and raised by the fact that the request names the app.

@@ -38,6 +38,17 @@ object ChatStorage {
         val fileName: String? = null,
         val isDelivered: Boolean = false,
         val isRead: Boolean = false,
+        // Local-only "the user has actually looked at this chat", kept
+        // SEPARATE from isRead, which is the read-RECEIPT state sent to the
+        // peer and deliberately gated on a 30s focus dwell
+        // (AppFocusTracker.READ_DWELL_MS). Conflating the two meant the
+        // chat-list badge was driven by the receipt gate: opening a chat,
+        // reading it and leaving within 30s never persisted anything, so
+        // ChatsScreen rebuilt the same unread count from storage and the
+        // badge came straight back. Found live, 2026-11-23. Legacy rows
+        // written before this field existed fall back to is_read, so
+        // history that was already read does not resurface as unread.
+        val isSeen: Boolean = false,
         val isFailed: Boolean = false,
         val replyToId: String? = null,
         val expiresAt: Long = 0L,
@@ -122,6 +133,7 @@ object ChatStorage {
                     fileName = if (fileName.isNullOrBlank()) null else fileName,
                     isDelivered = obj.optBoolean("is_delivered", false),
                     isRead = obj.optBoolean("is_read", false),
+                    isSeen = obj.optBoolean("is_seen", obj.optBoolean("is_read", false)),
                     isFailed = obj.optBoolean("is_failed", false),
                     replyToId = obj.optString("reply_to_id", null).takeIf { !it.isNullOrBlank() },
                     expiresAt = expiresAt,
@@ -156,6 +168,7 @@ object ChatStorage {
                 obj.put("file_name", message.fileName)
                 obj.put("is_delivered", message.isDelivered)
                 obj.put("is_read", message.isRead)
+                obj.put("is_seen", message.isSeen || message.isRead)
                 obj.put("is_failed", message.isFailed)
                 obj.put("reply_to_id", message.replyToId ?: "")
                 obj.put("expires_at", message.expiresAt)
@@ -182,6 +195,7 @@ object ChatStorage {
                 put("file_name", message.fileName)
                 put("is_delivered", message.isDelivered)
                 put("is_read", message.isRead)
+                put("is_seen", message.isSeen || message.isRead)
                 put("is_failed", message.isFailed)
                 put("reply_to_id", message.replyToId ?: "")
                 put("expires_at", message.expiresAt)
@@ -374,6 +388,29 @@ object ChatStorage {
             val obj = array.getJSONObject(i)
             if (!obj.optBoolean("isOwn", true) && !obj.optBoolean("is_read", false)) {
                 obj.put("is_read", true)
+                // A sent read receipt implies the user saw it, so this also
+                // settles the local badge state — never the other way round.
+                obj.put("is_seen", true)
+                anyUpdated = true
+            }
+        }
+        if (anyUpdated) saveJsonArray(key, array)
+    }
+
+    /** Clears the chat-list badge for [contactId] without sending anything
+     *  to the peer. Called when the chat is on screen and the window has
+     *  focus — no dwell — because the badge answers "do I still need to open
+     *  this chat", which the user has just answered themselves. The read
+     *  RECEIPT stays behind its own 30s dwell in ChatScreen; see
+     *  StoredMessage.isSeen. */
+    fun markIncomingAsSeen(myUserId: String, contactId: String) {
+        val key   = chatKey(myUserId, contactId)
+        val array = loadJsonArray(key)
+        var anyUpdated = false
+        for (i in 0 until array.length()) {
+            val obj = array.getJSONObject(i)
+            if (!obj.optBoolean("isOwn", true) && !obj.optBoolean("is_seen", false)) {
+                obj.put("is_seen", true)
                 anyUpdated = true
             }
         }

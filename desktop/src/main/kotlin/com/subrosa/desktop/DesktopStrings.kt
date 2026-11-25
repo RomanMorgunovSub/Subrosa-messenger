@@ -45,6 +45,7 @@ interface Strings {
     val chatsQrDecodeFailed: String
     val chatsInvalidLinkFormat: String
     val chatsInvalidOrExpiredLink: String
+    val chatsOwnInviteCode: String
     val chatsMyInviteTitle: String
     val chatsCreateGroup: String
 
@@ -169,6 +170,7 @@ object RuStrings : Strings {
     override val chatsQrDecodeFailed = "Не удалось распознать QR-код в файле"
     override val chatsInvalidLinkFormat = "Неверный формат ссылки"
     override val chatsInvalidOrExpiredLink = "Подпись неверна или код устарел"
+    override val chatsOwnInviteCode = "Это ваш аккаунт"
     override val chatsMyInviteTitle = "Мой инвайт-код"
     override val chatsCreateGroup = "Создать группу"
 
@@ -289,6 +291,7 @@ object EnStrings : Strings {
     override val chatsQrDecodeFailed = "Couldn't read a QR code in that file"
     override val chatsInvalidLinkFormat = "Invalid link format"
     override val chatsInvalidOrExpiredLink = "Signature invalid or code expired"
+    override val chatsOwnInviteCode = "This is your own account"
     override val chatsMyInviteTitle = "My invite code"
     override val chatsCreateGroup = "Create group"
 

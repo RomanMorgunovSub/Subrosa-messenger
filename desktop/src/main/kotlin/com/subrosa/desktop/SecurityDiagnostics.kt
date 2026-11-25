@@ -157,12 +157,31 @@ private fun checkFridaPort(): DiagResult {
  *  slip through), just a coarse signal like the rest of this section. */
 private fun checkVpnHeuristic(): DiagResult {
     return try {
+        // Only interfaces that are actually CARRYING traffic are considered:
+        // up, not loopback, and holding a routable (non-loopback, non-link-
+        // local) address. Measured on Windows 11, 2026-11-23: matching bare
+        // display names alone produced 22 hits on one machine with no VPN
+        // running — every NDIS filter binding of an adapter appears as its
+        // own pseudo-interface ("TAP-Windows Adapter V9-QoS Packet
+        // Scheduler-0000", …), and a long-uninstalled OpenVPN/IVPN TAP
+        // driver still enumerates. All of those are down and address-less,
+        // so the three conditions below drop them; `WAN Miniport (PPPOE)`,
+        // present on every Windows install and matching "ppp", goes with
+        // them. Teredo is excluded by name: it matches "tun", is up and
+        // addressed on a stock Windows install, and is Microsoft's IPv6
+        // transition adapter, not a VPN.
         val names = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .filter { ni ->
+                ni.isUp && !ni.isLoopback && ni.interfaceAddresses.any { ia ->
+                    ia.address?.let { !it.isLoopbackAddress && !it.isLinkLocalAddress } == true
+                }
+            }
             .mapNotNull { it.displayName ?: it.name }
         val vpnMarkers = listOf("tun", "tap", "ppp", "wireguard", "wg", "nordlynx", "vpn", "utun")
+        val notVpn = listOf("teredo")
         val hit = names.firstOrNull { name ->
             val n = name.lowercase()
-            vpnMarkers.any { marker -> n.contains(marker) }
+            notVpn.none { ex -> n.contains(ex) } && vpnMarkers.any { marker -> n.contains(marker) }
         }
         if (hit != null)
             DiagResult(DiagStatus.WARN, "VPN: возможен активный VPN-адаптер ($hit) — возможен MITM")

@@ -101,11 +101,27 @@ object DesktopVideoCircleRecorder {
         val img = frameToSquareImage(frame) ?: return
         onPreviewFrame?.invoke(img)
         val dir = frameDir ?: return
-        val idx = frameCount++
-        val file = File(dir, "frame_%05d.jpg".format(idx))
+        // frameCount is advanced only on a CONFIRMED write, so the
+        // frame_%05d.jpg sequence ffmpeg is handed stays gap-free and the
+        // count can't claim frames that were never written. Previously it
+        // incremented first and ignored ImageIO.write's return value, which
+        // is how this recorder silently produced nothing at all: the JPEG
+        // writer has no alpha channel and returns FALSE (no exception, so
+        // the catch below never fired) for every TYPE_INT_ARGB image, which
+        // is what frameToSquareImage used to hand it. Measured on JDK 25:
+        // ImageIO.write(TYPE_INT_ARGB, "jpg") -> false, no file created;
+        // TYPE_INT_RGB -> true. Found live on Windows, 2026-11-23.
+        val file = File(dir, "frame_%05d.jpg".format(frameCount))
         try {
-            ImageIO.write(img, "jpg", file)
-        } catch (_: Exception) {}
+            if (ImageIO.write(img, "jpg", file)) {
+                frameCount++
+            } else {
+                DesktopLog.e("DesktopVideoCircleRecorder",
+                    "no JPEG writer accepted frame type ${img.type} — frame dropped")
+            }
+        } catch (e: Exception) {
+            DesktopLog.e("DesktopVideoCircleRecorder", "frame write failed — ${e.message}")
+        }
     }
 
     private fun frameToSquareImage(frame: VideoFrame): BufferedImage? = try {
@@ -142,7 +158,12 @@ object DesktopVideoCircleRecorder {
         val x = (rw - size) / 2
         val y = (rh - size) / 2
         val cropped = full.getSubimage(x, y, size, size)
-        val scaled = BufferedImage(OUTPUT_SIZE, OUTPUT_SIZE, BufferedImage.TYPE_INT_ARGB)
+        // TYPE_INT_RGB, not ARGB: this image is both the preview frame and
+        // the JPEG written per frame, and JPEG has no alpha channel — see
+        // onFrame(). The circle is a display-time crop (Android does the
+        // same), so the recorded frame never needed transparency; camera
+        // frames arrive fully opaque anyway.
+        val scaled = BufferedImage(OUTPUT_SIZE, OUTPUT_SIZE, BufferedImage.TYPE_INT_RGB)
         val g2 = scaled.createGraphics()
         g2.drawImage(cropped, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE, null)
         g2.dispose()
