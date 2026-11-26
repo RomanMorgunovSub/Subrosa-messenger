@@ -601,7 +601,7 @@ fun ProfileScreen(onBack: () -> Unit, onOpenTotp: () -> Unit = {}, onOpenSecurit
                         diagRunning    = true
                         diagResults    = emptyList()
                         scope.launch(Dispatchers.IO) {
-                            val results = runSecurityDiagnostics()
+                            val results = runSecurityDiagnostics(s)
                             diagRunning = false
                             diagResults = results
                         }

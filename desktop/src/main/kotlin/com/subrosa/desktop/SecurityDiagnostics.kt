@@ -45,42 +45,42 @@ fun enforceOnStartup() {
 
 // ─── Entry point ──────────────────────────────────────────────────────────────
 
-fun runSecurityDiagnostics(): List<DiagResult> {
+fun runSecurityDiagnostics(s: Strings): List<DiagResult> {
     val out = mutableListOf<DiagResult>()
 
     // ── Section: Платформа ────────────────────────────────────────────────────
-    out += DiagResult(DiagStatus.INFO, "ПЛАТФОРМА")
-    out += checkDebugAgent()
-    out += checkSystemProxy()
-    out += checkFridaPort()
+    out += DiagResult(DiagStatus.INFO, s.diagSectionPlatform)
+    out += checkDebugAgent(s)
+    out += checkSystemProxy(s)
+    out += checkFridaPort(s)
     // Portable subset of Android's IntrusionDetector.scan() — proxy is
     // already covered by checkSystemProxy() above; ADB/developer-options
     // have no desktop equivalent and are skipped. VPN detection below is a
     // best-effort heuristic (network-interface naming), not as reliable as
     // Android's ConnectivityManager transport-capability check.
-    out += checkVpnHeuristic()
+    out += checkVpnHeuristic(s)
 
     // ── Section: Криптография ─────────────────────────────────────────────────
-    out += DiagResult(DiagStatus.INFO, "КРИПТОГРАФИЯ")
-    out += checkKeyPairInitialized()
-    out += checkKeyRegenerationProtection()
-    out += checkKeyStorageIntegrity()
-    out += checkKeyDeletionAndRecovery()
-    out += checkSignVerifyRoundTrip()
-    out += checkSignatureForgeryRejected()
-    out += checkAesGcmRoundTrip()
-    out += checkGcmTamperDetection()
-    out += checkIVUniqueness()
-    out += checkEcdhSymmetry()
-    out += checkInvalidCurveAttackProtection()
-    out += checkEcdhPublicKeyFormat()
-    out += checkMlKemRoundTrip()
-    out += checkHybridKdfConsistency()
-    out += checkSelfEncryptRoundTrip()
-    out += checkGarbageDecryptRejected()
-    out += checkPaddingObscuresLength()
-    out += checkGroupKeyGenerationAndDistribution()
-    out += checkGroupMessageEncryption()
+    out += DiagResult(DiagStatus.INFO, s.diagSectionCrypto)
+    out += checkKeyPairInitialized(s)
+    out += checkKeyRegenerationProtection(s)
+    out += checkKeyStorageIntegrity(s)
+    out += checkKeyDeletionAndRecovery(s)
+    out += checkSignVerifyRoundTrip(s)
+    out += checkSignatureForgeryRejected(s)
+    out += checkAesGcmRoundTrip(s)
+    out += checkGcmTamperDetection(s)
+    out += checkIVUniqueness(s)
+    out += checkEcdhSymmetry(s)
+    out += checkInvalidCurveAttackProtection(s)
+    out += checkEcdhPublicKeyFormat(s)
+    out += checkMlKemRoundTrip(s)
+    out += checkHybridKdfConsistency(s)
+    out += checkSelfEncryptRoundTrip(s)
+    out += checkGarbageDecryptRejected(s)
+    out += checkPaddingObscuresLength(s)
+    out += checkGroupKeyGenerationAndDistribution(s)
+    out += checkGroupMessageEncryption(s)
 
     // ── Section: X3DH-сессии (двусторонний тест) ──────────────────────────────
     // A genuine two-party handshake in one process, via two throwaway
@@ -99,53 +99,53 @@ fun runSecurityDiagnostics(): List<DiagResult> {
     // always resolves those via spk_id against the local SPK/PQ store, no
     // override exists for that half, and it's fine: SPK/PQ public keys are
     // bundle material that's already public in a real handshake too.
-    out += checkX3dhSessionRoundTrip()
-    out += checkOutOfOrderDelivery()
-    out += checkSessionIsolation()
-    out += checkReplayAttackRejected()
+    out += checkX3dhSessionRoundTrip(s)
+    out += checkOutOfOrderDelivery(s)
+    out += checkSessionIsolation(s)
+    out += checkReplayAttackRejected(s)
 
     // ── Section: Хранилище ────────────────────────────────────────────────────
-    out += DiagResult(DiagStatus.INFO, "ХРАНИЛИЩЕ")
-    out += checkSmkStatus()
-    out += checkBinaryIntegrity()
-    out += checkSecureDeletion()
+    out += DiagResult(DiagStatus.INFO, s.diagSectionStorage)
+    out += checkSmkStatus(s)
+    out += checkBinaryIntegrity(s)
+    out += checkSecureDeletion(s)
 
     // ── Section: Среда выполнения ─────────────────────────────────────────────
-    out += DiagResult(DiagStatus.INFO, "СРЕДА ВЫПОЛНЕНИЯ")
-    out += checkSwapProtection()
-    out += checkScreenCapture()
-    out += checkKeyloggerProtection()
-    out += checkSandboxing()
+    out += DiagResult(DiagStatus.INFO, s.diagSectionRuntime)
+    out += checkSwapProtection(s)
+    out += checkScreenCapture(s)
+    out += checkKeyloggerProtection(s)
+    out += checkSandboxing(s)
 
     return out
 }
 
 // ─── Platform checks ──────────────────────────────────────────────────────────
 
-private fun checkDebugAgent(): DiagResult {
+private fun checkDebugAgent(s: Strings): DiagResult {
     val args = java.lang.management.ManagementFactory.getRuntimeMXBean().inputArguments
     val attached = args.any { "-Xdebug" in it || "jdwp" in it.lowercase() }
     return if (attached)
-        DiagResult(DiagStatus.WARN, "JDWP: отладчик подключён")
+        DiagResult(DiagStatus.WARN, s.diagJdwpAttached)
     else
-        DiagResult(DiagStatus.OK,   "JDWP: нет активного отладчика")
+        DiagResult(DiagStatus.OK,   s.diagJdwpNone)
 }
 
-private fun checkSystemProxy(): DiagResult {
+private fun checkSystemProxy(s: Strings): DiagResult {
     val host = System.getProperty("http.proxyHost")
         ?: System.getProperty("https.proxyHost")
     return if (host != null)
-        DiagResult(DiagStatus.WARN, "Прокси: обнаружен ($host) — возможен MITM")
+        DiagResult(DiagStatus.WARN, s.diagProxyDetected(host))
     else
-        DiagResult(DiagStatus.OK,   "Прокси: системный прокси не настроен")
+        DiagResult(DiagStatus.OK,   s.diagProxyNone)
 }
 
-private fun checkFridaPort(): DiagResult {
+private fun checkFridaPort(s: Strings): DiagResult {
     return try {
         Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", 27042), 200) }
-        DiagResult(DiagStatus.WARN, "Frida: порт 27042 открыт — возможна инструментация")
+        DiagResult(DiagStatus.WARN, s.diagFridaOpen)
     } catch (_: Exception) {
-        DiagResult(DiagStatus.OK, "Frida: порт 27042 закрыт")
+        DiagResult(DiagStatus.OK, s.diagFridaClosed)
     }
 }
 
@@ -155,7 +155,7 @@ private fun checkFridaPort(): DiagResult {
  *  naming conventions across the three platforms — not authoritative (a lot
  *  of legitimate VPN software this won't catch, and a renamed adapter would
  *  slip through), just a coarse signal like the rest of this section. */
-private fun checkVpnHeuristic(): DiagResult {
+private fun checkVpnHeuristic(s: Strings): DiagResult {
     return try {
         // Only interfaces that are actually CARRYING traffic are considered:
         // up, not loopback, and holding a routable (non-loopback, non-link-
@@ -184,25 +184,25 @@ private fun checkVpnHeuristic(): DiagResult {
             notVpn.none { ex -> n.contains(ex) } && vpnMarkers.any { marker -> n.contains(marker) }
         }
         if (hit != null)
-            DiagResult(DiagStatus.WARN, "VPN: возможен активный VPN-адаптер ($hit) — возможен MITM")
+            DiagResult(DiagStatus.WARN, s.diagVpnActive(hit))
         else
-            DiagResult(DiagStatus.OK, "VPN: признаков активного VPN-адаптера не найдено")
+            DiagResult(DiagStatus.OK, s.diagVpnNone)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.WARN, "VPN: не удалось проверить сетевые интерфейсы — ${e.message}")
+        DiagResult(DiagStatus.WARN, s.diagVpnError(e.message.toString()))
     }
 }
 
 // ─── Crypto self-tests ────────────────────────────────────────────────────────
 
-private fun checkKeyPairInitialized(): DiagResult {
+private fun checkKeyPairInitialized(s: Strings): DiagResult {
     return try {
         val pub = DesktopCryptoManager.getPublicKeyBase64()
         if (pub.length > 20)
-            DiagResult(DiagStatus.OK,   "EC P-256 keypair: загружен (${pub.take(16)}…)")
+            DiagResult(DiagStatus.OK,   s.diagKeypairLoaded(pub.take(16)))
         else
-            DiagResult(DiagStatus.FAIL, "EC P-256 keypair: пустой публичный ключ")
+            DiagResult(DiagStatus.FAIL, s.diagKeypairEmpty)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "EC P-256 keypair: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagKeypairError(e.message.toString()))
     }
 }
 
@@ -213,20 +213,20 @@ private fun checkKeyPairInitialized(): DiagResult {
  *  accidental re-init call would rotate the identity key and orphan every
  *  contact's session). Confirms that by checking the public key is
  *  byte-identical before and after a second generateKeyPair() call. */
-private fun checkKeyRegenerationProtection(): DiagResult {
+private fun checkKeyRegenerationProtection(s: Strings): DiagResult {
     return try {
         if (!CryptoManager.hasKeys()) {
-            return DiagResult(DiagStatus.INFO, "Защита от перегенерации: ключей ещё нет — N/A")
+            return DiagResult(DiagStatus.INFO, s.diagRegenNA)
         }
         val before = DesktopCryptoManager.getPublicKeyBase64()
         CryptoManager.generateKeyPair()
         val after = DesktopCryptoManager.getPublicKeyBase64()
         if (before == after)
-            DiagResult(DiagStatus.OK, "Защита от перегенерации: повторный вызов не изменил ключ")
+            DiagResult(DiagStatus.OK, s.diagRegenStable)
         else
-            DiagResult(DiagStatus.FAIL, "Защита от перегенерации: ключ ИЗМЕНИЛСЯ после повторной генерации!")
+            DiagResult(DiagStatus.FAIL, s.diagRegenChanged)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Защита от перегенерации: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagRegenError(e.message.toString()))
     }
 }
 
@@ -236,13 +236,13 @@ private fun checkKeyRegenerationProtection(): DiagResult {
  *  curve, and a fresh sign/verify round trip using the read-back key
  *  objects directly. Read-only — getOrCreateECKeyPair() never mutates an
  *  existing key, so nothing needs restoring afterward. */
-private fun checkKeyStorageIntegrity(): DiagResult {
+private fun checkKeyStorageIntegrity(s: Strings): DiagResult {
     return try {
         val dataDir = DesktopStorage.resolveDataDir()
         val kp = DesktopKeyStore.getOrCreateECKeyPair(dataDir)
         val pub = kp.public
         if (pub !is java.security.interfaces.ECPublicKey) {
-            return DiagResult(DiagStatus.FAIL, "Хранилище ключей: публичный ключ не ECPublicKey")
+            return DiagResult(DiagStatus.FAIL, s.diagKeystoreNotEc)
         }
         val curveOk = pub.params.toString().contains("1.2.840.10045.3.1.7") ||
                       pub.params.toString().contains("secp256r1") ||
@@ -251,12 +251,12 @@ private fun checkKeyStorageIntegrity(): DiagResult {
         val sig = Signature.getInstance("SHA256withECDSA").apply { initSign(kp.private); update(testBytes) }.sign()
         val verified = Signature.getInstance("SHA256withECDSA").apply { initVerify(kp.public); update(testBytes) }.verify(sig)
         when {
-            !verified -> DiagResult(DiagStatus.FAIL, "Хранилище ключей: пара ключей несогласована (sign ↔ verify не совпали)!")
-            !curveOk  -> DiagResult(DiagStatus.WARN, "Хранилище ключей: неожиданная кривая — ${pub.params}")
-            else      -> DiagResult(DiagStatus.OK, "Хранилище ключей: PKCS12 (BEACON.p12), secp256r1, sign↔verify согласованы")
+            !verified -> DiagResult(DiagStatus.FAIL, s.diagKeystoreMismatch)
+            !curveOk  -> DiagResult(DiagStatus.WARN, s.diagKeystoreCurve(pub.params.toString()))
+            else      -> DiagResult(DiagStatus.OK, s.diagKeystoreOk)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Хранилище ключей: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagKeystoreError(e.message.toString()))
     }
 }
 
@@ -270,7 +270,7 @@ private fun checkKeyStorageIntegrity(): DiagResult {
  *  caches the keypair in memory (unlike CryptoManager, which reads fresh
  *  every call), so reloadKeyPair() at the end is required to resync it
  *  with what's back on disk. */
-private fun checkKeyDeletionAndRecovery(): DiagResult {
+private fun checkKeyDeletionAndRecovery(s: Strings): DiagResult {
     val dataDir = DesktopStorage.resolveDataDir()
     val original = DesktopKeyStore.getOrCreateECKeyPair(dataDir)
     val originalPriv = original.private.encoded
@@ -299,13 +299,13 @@ private fun checkKeyDeletionAndRecovery(): DiagResult {
         } else null
 
         when {
-            !goneAfterDelete -> DiagResult(DiagStatus.FAIL, "Удаление/восстановление: ключ НЕ удалился из PKCS12!")
-            !keyActuallyChanged -> DiagResult(DiagStatus.FAIL, "Удаление/восстановление: перегенерация вернула тот же ключ!")
-            oldMessageStillReadable == true -> DiagResult(DiagStatus.FAIL, "Удаление/восстановление: сообщение под старым ключом расшифровалось НОВЫМ ключом!")
-            else -> DiagResult(DiagStatus.OK, "Удаление/восстановление: удаление, перегенерация и инвалидация старых сообщений работают корректно")
+            !goneAfterDelete -> DiagResult(DiagStatus.FAIL, s.diagDeleteNotRemoved)
+            !keyActuallyChanged -> DiagResult(DiagStatus.FAIL, s.diagDeleteSameKey)
+            oldMessageStillReadable == true -> DiagResult(DiagStatus.FAIL, s.diagDeleteOldDecrypts)
+            else -> DiagResult(DiagStatus.OK, s.diagDeleteOk)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Удаление/восстановление: ошибка теста — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagDeleteError(e.message.toString()))
     } finally {
         // Unconditional restore — runs even if an assertion/exception above
         // fired partway through, so this device's real identity/fingerprint
@@ -319,15 +319,15 @@ private fun checkKeyDeletionAndRecovery(): DiagResult {
     }
 }
 
-private fun checkSignVerifyRoundTrip(): DiagResult {
+private fun checkSignVerifyRoundTrip(s: Strings): DiagResult {
     return try {
         val data = "Subrosa-sign-test-vector".toByteArray()
         val sig  = DesktopCryptoManager.signBase64(data)
         val ok   = DesktopCryptoManager.verifySignature(data, sig)
-        if (ok) DiagResult(DiagStatus.OK,   "ECDSA sign/verify: успех")
-        else    DiagResult(DiagStatus.FAIL, "ECDSA sign/verify: верификация не прошла")
+        if (ok) DiagResult(DiagStatus.OK,   s.diagEcdsaOk)
+        else    DiagResult(DiagStatus.FAIL, s.diagEcdsaFail)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "ECDSA: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagEcdsaError(e.message.toString()))
     }
 }
 
@@ -336,7 +336,7 @@ private fun checkSignVerifyRoundTrip(): DiagResult {
  *  and a signature from an unrelated keypair must be rejected against our
  *  own public key. Confirms verifySignature() actually discriminates
  *  rather than e.g. always returning true. */
-private fun checkSignatureForgeryRejected(): DiagResult {
+private fun checkSignatureForgeryRejected(s: Strings): DiagResult {
     return try {
         val data = "Subrosa-forgery-test".toByteArray()
         val tampered = "Subrosa-forgery-test-TAMPERED".toByteArray()
@@ -354,36 +354,36 @@ private fun checkSignatureForgeryRejected(): DiagResult {
         val foreignKeyAccepted = DesktopCryptoManager.verifySignature(data, foreignSig)
 
         when {
-            wrongMessageAccepted -> DiagResult(DiagStatus.FAIL, "Подделка подписи: подпись над ДРУГИМ сообщением была принята!")
-            foreignKeyAccepted   -> DiagResult(DiagStatus.FAIL, "Подделка подписи: подпись от ЧУЖОГО ключа была принята!")
-            else -> DiagResult(DiagStatus.OK, "Подделка подписи: обе попытки подмены отклонены")
+            wrongMessageAccepted -> DiagResult(DiagStatus.FAIL, s.diagForgeOtherMessage)
+            foreignKeyAccepted   -> DiagResult(DiagStatus.FAIL, s.diagForgeOtherKey)
+            else -> DiagResult(DiagStatus.OK, s.diagForgeRejected)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Подделка подписи: ошибка теста — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagForgeError(e.message.toString()))
     }
 }
 
-private fun checkAesGcmRoundTrip(): DiagResult {
+private fun checkAesGcmRoundTrip(s: Strings): DiagResult {
     return try {
         val key    = SecretKeySpec(
             MessageDigest.getInstance("SHA-256").digest("Subrosa-test-key".toByteArray()), "AES")
         val iv     = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val plain  = "Проверка шифрования AES-256-GCM"
+        val plain  = "AES-256-GCM encryption check"
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
         val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
         val result = String(cipher.doFinal(ct), Charsets.UTF_8)
         if (result == plain)
-            DiagResult(DiagStatus.OK,   "AES-256-GCM round-trip: успех")
+            DiagResult(DiagStatus.OK,   s.diagAesOk)
         else
-            DiagResult(DiagStatus.FAIL, "AES-256-GCM: расшифровка не совпала с оригиналом")
+            DiagResult(DiagStatus.FAIL, s.diagAesMismatch)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "AES-256-GCM: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagAesError(e.message.toString()))
     }
 }
 
-private fun checkGcmTamperDetection(): DiagResult {
+private fun checkGcmTamperDetection(s: Strings): DiagResult {
     return try {
         val key    = SecretKeySpec(
             MessageDigest.getInstance("SHA-256").digest("Subrosa-tamper-key".toByteArray()), "AES")
@@ -394,25 +394,25 @@ private fun checkGcmTamperDetection(): DiagResult {
         try {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             cipher.doFinal(ct)
-            DiagResult(DiagStatus.FAIL, "GCM tamper detection: подмена НЕ обнаружена!")
+            DiagResult(DiagStatus.FAIL, s.diagGcmTamperMissed)
         } catch (_: Exception) {
-            DiagResult(DiagStatus.OK, "GCM tamper detection: подмена данных обнаружена")
+            DiagResult(DiagStatus.OK, s.diagGcmTamperOk)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "GCM tamper test: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagGcmTamperError(e.message.toString()))
     }
 }
 
-private fun checkIVUniqueness(): DiagResult {
+private fun checkIVUniqueness(s: Strings): DiagResult {
     val ivs = (1..100).map { ByteArray(12).also { SecureRandom().nextBytes(it) } }
     val uniqueCount = ivs.map { it.toList() }.toSet().size
     return if (uniqueCount == 100)
-        DiagResult(DiagStatus.OK,   "IV уникальность: 100/100 уникальных IV (PRNG исправен)")
+        DiagResult(DiagStatus.OK,   s.diagIvUnique)
     else
-        DiagResult(DiagStatus.WARN, "IV уникальность: дубли ($uniqueCount/100) — проблема PRNG!")
+        DiagResult(DiagStatus.WARN, s.diagIvDuplicates(uniqueCount))
 }
 
-private fun checkEcdhSymmetry(): DiagResult {
+private fun checkEcdhSymmetry(s: Strings): DiagResult {
     return try {
         val kpg = KeyPairGenerator.getInstance("EC")
         kpg.initialize(ECGenParameterSpec("secp256r1"), SecureRandom())
@@ -428,29 +428,29 @@ private fun checkEcdhSymmetry(): DiagResult {
         val shared2 = ka2.generateSecret()
 
         if (shared1.contentEquals(shared2))
-            DiagResult(DiagStatus.OK,   "ECDH симметрия: оба узла получают одинаковый секрет")
+            DiagResult(DiagStatus.OK,   s.diagEcdhOk)
         else
-            DiagResult(DiagStatus.FAIL, "ECDH: секреты не совпали!")
+            DiagResult(DiagStatus.FAIL, s.diagEcdhMismatch)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "ECDH: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagEcdhError(e.message.toString()))
     }
 }
 
-private fun checkMlKemRoundTrip(): DiagResult {
+private fun checkMlKemRoundTrip(s: Strings): DiagResult {
     return try {
         val kp = PqCrypto.generateKeyPair()
         val encapsulated = PqCrypto.encapsulate(kp.publicKey)
         val recovered = PqCrypto.decapsulate(kp.privateKey, encapsulated.ciphertext)
         if (encapsulated.sharedSecret.contentEquals(recovered))
-            DiagResult(DiagStatus.OK, "ML-KEM-768: encapsulate/decapsulate совпадают (${encapsulated.sharedSecret.size} байт секрета, ${encapsulated.ciphertext.size} байт ciphertext)")
+            DiagResult(DiagStatus.OK, s.diagMlKemOk(encapsulated.sharedSecret.size, encapsulated.ciphertext.size))
         else
-            DiagResult(DiagStatus.FAIL, "ML-KEM: расшифрованный секрет не совпал с исходным!")
+            DiagResult(DiagStatus.FAIL, s.diagMlKemMismatch)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "ML-KEM: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagMlKemError(e.message.toString()))
     }
 }
 
-private fun checkHybridKdfConsistency(): DiagResult {
+private fun checkHybridKdfConsistency(s: Strings): DiagResult {
     // Confirms the hybrid combiner used in X3DH/CryptoManager (classical ECDH
     // secret || ML-KEM secret, fed through HKDF) is deterministic and that
     // flipping either component changes the derived key — i.e. both must be
@@ -480,14 +480,14 @@ private fun checkHybridKdfConsistency(): DiagResult {
 
         when {
             !derived1.contentEquals(derived2) ->
-                DiagResult(DiagStatus.FAIL, "Hybrid KDF: недетерминирован — одинаковый вход дал разный результат!")
+                DiagResult(DiagStatus.FAIL, s.diagKdfNondeterministic)
             derived1.contentEquals(derivedTampered) ->
-                DiagResult(DiagStatus.FAIL, "Hybrid KDF: изменение классического секрета не повлияло на ключ!")
+                DiagResult(DiagStatus.FAIL, s.diagKdfInsensitive)
             else ->
-                DiagResult(DiagStatus.OK, "Hybrid KDF: детерминирован, чувствителен к обоим компонентам (classical + PQ)")
+                DiagResult(DiagStatus.OK, s.diagKdfOk)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Hybrid KDF: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagKdfError(e.message.toString()))
     }
 }
 
@@ -497,7 +497,7 @@ private fun checkHybridKdfConsistency(): DiagResult {
  *  isn't testing peer delivery, just that the round trip through the real
  *  production encrypt/decrypt functions is lossless), rather than the raw
  *  AES-GCM primitive checkAesGcmRoundTrip() above already covers. */
-private fun checkSelfEncryptRoundTrip(): DiagResult {
+private fun checkSelfEncryptRoundTrip(s: Strings): DiagResult {
     return try {
         val plaintext = "Subrosa self-encrypt round-trip 🔐"
         val pubKey = DesktopCryptoManager.getPublicKeyBase64()
@@ -505,23 +505,23 @@ private fun checkSelfEncryptRoundTrip(): DiagResult {
         val encrypted = CryptoManager.encrypt(plaintext, pubKey, pqPubKey)
         val decrypted = CryptoManager.decrypt(encrypted)
         if (decrypted == plaintext)
-            DiagResult(DiagStatus.OK, "Гибридное шифрование (ECDH+ML-KEM+AES-GCM): round-trip успешен")
+            DiagResult(DiagStatus.OK, s.diagHybridOk)
         else
-            DiagResult(DiagStatus.FAIL, "Гибридное шифрование: расшифровка не совпала с оригиналом!")
+            DiagResult(DiagStatus.FAIL, s.diagHybridMismatch)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Гибридное шифрование: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagHybridError(e.message.toString()))
     }
 }
 
 /** Mirrors Android's NEGATIVE TEST 1 — decrypt() must reject malformed/
  *  garbage input with an exception rather than e.g. returning garbage text
  *  silently or crashing uncontrolled. */
-private fun checkGarbageDecryptRejected(): DiagResult {
+private fun checkGarbageDecryptRejected(s: Strings): DiagResult {
     return try {
         CryptoManager.decrypt("AAAAAAAAAAAAAAAAAAAAAA==")
-        DiagResult(DiagStatus.FAIL, "Расшифровка мусора: мусор расшифровался — не должно было!")
+        DiagResult(DiagStatus.FAIL, s.diagGarbageAccepted)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.OK, "Расшифровка мусора: отклонена (${e.javaClass.simpleName})")
+        DiagResult(DiagStatus.OK, s.diagGarbageRejected(e.javaClass.simpleName))
     }
 }
 
@@ -530,7 +530,7 @@ private fun checkGarbageDecryptRejected(): DiagResult {
  *  short one should come out padded well beyond its real length so a
  *  passive observer watching ciphertext sizes can't easily fingerprint
  *  message content by length. */
-private fun checkPaddingObscuresLength(): DiagResult {
+private fun checkPaddingObscuresLength(s: Strings): DiagResult {
     return try {
         val short = "Hi"
         val long = "A".repeat(1000)
@@ -541,11 +541,11 @@ private fun checkPaddingObscuresLength(): DiagResult {
         val sizeShort = java.util.Base64.getDecoder().decode(encShort).size
         val sizeLong = java.util.Base64.getDecoder().decode(encLong).size
         if (sizeShort > short.length + 100)
-            DiagResult(DiagStatus.OK, "Паддинг: короткое сообщение дополнено (шифротекст $sizeShort байт против ${short.length} байт текста)")
+            DiagResult(DiagStatus.OK, s.diagPaddingOk(sizeShort, short.length))
         else
-            DiagResult(DiagStatus.WARN, "Паддинг: возможно недостаточен (шифротекст $sizeShort байт против ${short.length} байт текста)")
+            DiagResult(DiagStatus.WARN, s.diagPaddingWeak(sizeShort, short.length))
     } catch (e: Exception) {
-        DiagResult(DiagStatus.WARN, "Паддинг: тест не выполнен — ${e.message}")
+        DiagResult(DiagStatus.WARN, s.diagPaddingError(e.message.toString()))
     }
 }
 
@@ -554,26 +554,26 @@ private fun checkPaddingObscuresLength(): DiagResult {
  *  (encrypt the group key to a member's identity+PQ public key, decrypt it
  *  back, confirm round trip). Self-addressed, same pattern as the other
  *  self-tests above. */
-private fun checkGroupKeyGenerationAndDistribution(): DiagResult {
+private fun checkGroupKeyGenerationAndDistribution(s: Strings): DiagResult {
     return try {
         val groupKey = GroupManager.generateGroupKey()
         if (groupKey.size != 32) {
-            return DiagResult(DiagStatus.FAIL, "Групповой ключ: неверная длина — ${groupKey.size} байт (ожидалось 32)")
+            return DiagResult(DiagStatus.FAIL, s.diagGroupKeyLength(groupKey.size))
         }
         val groupKey2 = GroupManager.generateGroupKey()
         if (groupKey.contentEquals(groupKey2)) {
-            return DiagResult(DiagStatus.FAIL, "Групповой ключ: генератор не случаен — два ключа совпали!")
+            return DiagResult(DiagStatus.FAIL, s.diagGroupKeyNotRandom)
         }
         val myPubKey = DesktopCryptoManager.getPublicKeyBase64()
         val myPqPubKey = java.util.Base64.getDecoder().decode(SessionKeyManager.getLocalPrekeyBundle().pqKemPublicKey)
         val encryptedForMember = GroupManager.encryptGroupKeyForMember(groupKey, myPubKey, myPqPubKey)
         val decrypted = GroupManager.decryptGroupKey(encryptedForMember)
         if (groupKey.contentEquals(decrypted))
-            DiagResult(DiagStatus.OK, "Групповой ключ: генерация (256 бит, случайна) и распределение участнику работают корректно")
+            DiagResult(DiagStatus.OK, s.diagGroupKeyOk)
         else
-            DiagResult(DiagStatus.FAIL, "Групповой ключ: расшифрованный ключ участника не совпал с оригиналом!")
+            DiagResult(DiagStatus.FAIL, s.diagGroupKeyMemberMismatch)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Групповой ключ: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagGroupKeyError(e.message.toString()))
     }
 }
 
@@ -581,22 +581,22 @@ private fun checkGroupKeyGenerationAndDistribution(): DiagResult {
  *  (including emoji and a long message), IV randomness (two encryptions of
  *  the same plaintext under the same key must differ), GCM tamper
  *  detection on a group message, and wrong-group-key rejection. */
-private fun checkGroupMessageEncryption(): DiagResult {
+private fun checkGroupMessageEncryption(s: Strings): DiagResult {
     return try {
         val groupKey = GroupManager.generateGroupKey()
-        val messages = listOf("Привет группе! 👋", "Тест с эмодзи 🔐🛡️", "A".repeat(500))
+        val messages = listOf("Hello group! 👋", "Emoji test 🔐🛡️", "A".repeat(500))
         for (msg in messages) {
             val encrypted = GroupManager.encryptGroupMessage(msg, groupKey)
             val decrypted = GroupManager.decryptGroupMessage(encrypted, groupKey)
             if (decrypted != msg) {
-                return DiagResult(DiagStatus.FAIL, "Групповые сообщения: round-trip не совпал для одного из тестовых сообщений!")
+                return DiagResult(DiagStatus.FAIL, s.diagGroupMsgRoundTrip)
             }
         }
 
         val enc1 = GroupManager.encryptGroupMessage("Same message", groupKey)
         val enc2 = GroupManager.encryptGroupMessage("Same message", groupKey)
         if (enc1 == enc2) {
-            return DiagResult(DiagStatus.FAIL, "Групповые сообщения: IV не случаен — два шифротекста одного сообщения совпали!")
+            return DiagResult(DiagStatus.FAIL, s.diagGroupMsgIv)
         }
 
         val enc = GroupManager.encryptGroupMessage("Secret", groupKey)
@@ -605,19 +605,19 @@ private fun checkGroupMessageEncryption(): DiagResult {
         val tampered = java.util.Base64.getEncoder().encodeToString(decoded)
         try {
             GroupManager.decryptGroupMessage(tampered, groupKey)
-            return DiagResult(DiagStatus.FAIL, "Групповые сообщения: GCM не поймал модификацию группового сообщения!")
+            return DiagResult(DiagStatus.FAIL, s.diagGroupMsgTamper)
         } catch (_: Exception) { /* expected */ }
 
         val wrongKey = GroupManager.generateGroupKey()
         val encMsg = GroupManager.encryptGroupMessage("Private", groupKey)
         try {
             GroupManager.decryptGroupMessage(encMsg, wrongKey)
-            DiagResult(DiagStatus.FAIL, "Групповые сообщения: сообщение расшифровалось неверным ключом!")
+            DiagResult(DiagStatus.FAIL, s.diagGroupMsgWrongKey)
         } catch (_: Exception) {
-            DiagResult(DiagStatus.OK, "Групповые сообщения: round-trip, случайность IV, tamper-детект и неверный ключ — всё корректно")
+            DiagResult(DiagStatus.OK, s.diagGroupMsgOk)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Групповые сообщения: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagGroupMsgError(e.message.toString()))
     }
 }
 
@@ -673,40 +673,40 @@ private fun establishFakeSession(): FakeSessionPair {
 /** Mirrors Android's TESTS 13+14 — session initiation, round-trip
  *  encryption in both directions, and ratchet advancement (the same
  *  plaintext encrypted twice must produce different ciphertexts). */
-private fun checkX3dhSessionRoundTrip(): DiagResult {
+private fun checkX3dhSessionRoundTrip(s: Strings): DiagResult {
     var aliceId = ""; var bobId = ""
     return try {
         val pair = establishFakeSession()
         aliceId = pair.aliceId; bobId = pair.bobId
 
         if (!SessionKeyManager.hasSession(aliceId) || !SessionKeyManager.hasSession(bobId)) {
-            return DiagResult(DiagStatus.FAIL, "X3DH-сессия: сессия не установлена на одной из сторон!")
+            return DiagResult(DiagStatus.FAIL, s.diagX3dhNoSession)
         }
 
-        val messages = listOf("Hello Bob 🔐", "Второе сообщение", "Third msg!")
+        val messages = listOf("Hello Bob 🔐", "Second message", "Third msg!")
         for (msg in messages) {
             val (ct, hdr) = SessionKeyManager.encryptWithSession(aliceId, msg)
             val dec = SessionKeyManager.decryptWithSession(bobId, ct, hdr)
-            if (dec != msg) return DiagResult(DiagStatus.FAIL, "X3DH-сессия: round-trip Alice→Bob не совпал!")
+            if (dec != msg) return DiagResult(DiagStatus.FAIL, s.diagX3dhRoundTrip)
         }
 
         val (ctB, hdrB) = SessionKeyManager.encryptWithSession(bobId, "Reply from Bob")
         val decB = SessionKeyManager.decryptWithSession(aliceId, ctB, hdrB)
         if (decB != "Reply from Bob") {
-            return DiagResult(DiagStatus.FAIL, "X3DH-сессия: обратное направление Bob→Alice не работает!")
+            return DiagResult(DiagStatus.FAIL, s.diagX3dhReverse)
         }
 
         val (ct1, hdr1) = SessionKeyManager.encryptWithSession(aliceId, "Same")
         val (ct2, hdr2) = SessionKeyManager.encryptWithSession(aliceId, "Same")
         if (ct1 == ct2) {
-            return DiagResult(DiagStatus.FAIL, "X3DH-сессия: ratchet не продвигается — одинаковый текст дал одинаковый шифротекст!")
+            return DiagResult(DiagStatus.FAIL, s.diagX3dhRatchet)
         }
         SessionKeyManager.decryptWithSession(bobId, ct1, hdr1)
         SessionKeyManager.decryptWithSession(bobId, ct2, hdr2)
 
-        DiagResult(DiagStatus.OK, "X3DH-сессия: инициация, двустороннее шифрование и продвижение ratchet работают корректно")
+        DiagResult(DiagStatus.OK, s.diagX3dhOk)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "X3DH-сессия: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagX3dhError(e.message.toString()))
     } finally {
         if (aliceId.isNotEmpty()) SessionKeyManager.deleteSession(aliceId)
         if (bobId.isNotEmpty()) SessionKeyManager.deleteSession(bobId)
@@ -716,7 +716,7 @@ private fun checkX3dhSessionRoundTrip(): DiagResult {
 /** Mirrors Android's TEST 15 — three messages encrypted in order, then
  *  decrypted out of order (0, 2, 1); the ratchet's skipped-key handling
  *  must still recover all three. */
-private fun checkOutOfOrderDelivery(): DiagResult {
+private fun checkOutOfOrderDelivery(s: Strings): DiagResult {
     var aliceId = ""; var bobId = ""
     return try {
         val pair = establishFakeSession()
@@ -730,11 +730,11 @@ private fun checkOutOfOrderDelivery(): DiagResult {
         val dec1 = SessionKeyManager.decryptWithSession(bobId, encrypted[1].first, encrypted[1].second)
 
         if (dec0 == "Out0" && dec1 == "Out1" && dec2 == "Out2")
-            DiagResult(DiagStatus.OK, "Out-of-order доставка: все 3 сообщения расшифрованы корректно вне порядка")
+            DiagResult(DiagStatus.OK, s.diagOutOfOrderOk)
         else
-            DiagResult(DiagStatus.FAIL, "Out-of-order доставка: провал (dec0='$dec0', dec1='$dec1', dec2='$dec2')")
+            DiagResult(DiagStatus.FAIL, s.diagOutOfOrderFail(dec0, dec1, dec2))
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Out-of-order доставка: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagOutOfOrderError(e.message.toString()))
     } finally {
         if (aliceId.isNotEmpty()) SessionKeyManager.deleteSession(aliceId)
         if (bobId.isNotEmpty()) SessionKeyManager.deleteSession(bobId)
@@ -743,7 +743,7 @@ private fun checkOutOfOrderDelivery(): DiagResult {
 
 /** Mirrors Android's TEST 16 — a ciphertext from one session pair must
  *  not decrypt under a completely unrelated second session pair's keys. */
-private fun checkSessionIsolation(): DiagResult {
+private fun checkSessionIsolation(s: Strings): DiagResult {
     var aliceId = ""; var bobId = ""
     var malloryId = ""; var eveId = ""
     return try {
@@ -756,12 +756,12 @@ private fun checkSessionIsolation(): DiagResult {
 
         try {
             val fakeDecrypt = SessionKeyManager.decryptWithSession(malloryId, ctIso, hdrIso)
-            DiagResult(DiagStatus.FAIL, "Изоляция сессий: посторонняя сессия расшифровала чужой шифротекст: '$fakeDecrypt'!")
+            DiagResult(DiagStatus.FAIL, s.diagIsolationBroken(fakeDecrypt))
         } catch (_: Exception) {
-            DiagResult(DiagStatus.OK, "Изоляция сессий: посторонний ключ не может расшифровать чужой шифротекст")
+            DiagResult(DiagStatus.OK, s.diagIsolationOk)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Изоляция сессий: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagIsolationError(e.message.toString()))
     } finally {
         listOf(aliceId, bobId, malloryId, eveId).filter { it.isNotEmpty() }.forEach { SessionKeyManager.deleteSession(it) }
     }
@@ -770,7 +770,7 @@ private fun checkSessionIsolation(): DiagResult {
 /** Mirrors Android's NEGATIVE TEST 6 — a message key is single-use; the
  *  same (ciphertext, header) pair must decrypt successfully once and be
  *  rejected on a second attempt (the key was already discarded). */
-private fun checkReplayAttackRejected(): DiagResult {
+private fun checkReplayAttackRejected(s: Strings): DiagResult {
     var aliceId = ""; var bobId = ""
     return try {
         val pair = establishFakeSession()
@@ -779,16 +779,16 @@ private fun checkReplayAttackRejected(): DiagResult {
         val (ct, hdr) = SessionKeyManager.encryptWithSession(aliceId, "Replay me")
         val first = SessionKeyManager.decryptWithSession(bobId, ct, hdr)
         if (first != "Replay me") {
-            return DiagResult(DiagStatus.WARN, "Replay-атака: первая доставка вернула неожиданный текст")
+            return DiagResult(DiagStatus.WARN, s.diagReplayUnexpected)
         }
         try {
             SessionKeyManager.decryptWithSession(bobId, ct, hdr)
-            DiagResult(DiagStatus.FAIL, "Replay-атака: повторная доставка того же сообщения расшифровалась снова!")
+            DiagResult(DiagStatus.FAIL, s.diagReplayAccepted)
         } catch (_: Exception) {
-            DiagResult(DiagStatus.OK, "Replay-атака: повторное сообщение отклонено (ключ уже использован и удалён)")
+            DiagResult(DiagStatus.OK, s.diagReplayRejected)
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Replay-атака: ошибка теста — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagReplayError(e.message.toString()))
     } finally {
         if (aliceId.isNotEmpty()) SessionKeyManager.deleteSession(aliceId)
         if (bobId.isNotEmpty()) SessionKeyManager.deleteSession(bobId)
@@ -802,7 +802,7 @@ private fun checkReplayAttackRejected(): DiagResult {
  *  private-key bits via an invalid-curve ECDH attack). Desktop's
  *  loadPublicKey() already calls validateECPoint() internally — this test
  *  just confirms that guard actually fires. */
-private fun checkInvalidCurveAttackProtection(): DiagResult {
+private fun checkInvalidCurveAttackProtection(s: Strings): DiagResult {
     return try {
         val validKey = DesktopCryptoManager.getPublicKeyBase64()
         val keyBytes = java.util.Base64.getDecoder().decode(validKey)
@@ -811,46 +811,46 @@ private fun checkInvalidCurveAttackProtection(): DiagResult {
         val offCurveB64 = java.util.Base64.getEncoder().encodeToString(offCurve)
         try {
             CryptoManager.loadPublicKey(offCurveB64)
-            DiagResult(DiagStatus.FAIL, "Invalid Curve Attack: точка не на кривой была ПРИНЯТА!")
+            DiagResult(DiagStatus.FAIL, s.diagInvalidCurveAccepted)
         } catch (e: Exception) {
-            DiagResult(DiagStatus.OK, "Invalid Curve Attack: точка не на кривой отклонена (${e.javaClass.simpleName})")
+            DiagResult(DiagStatus.OK, s.diagInvalidCurveRejected(e.javaClass.simpleName))
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Invalid Curve Attack: ошибка теста — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagInvalidCurveError(e.message.toString()))
     }
 }
 
-private fun checkEcdhPublicKeyFormat(): DiagResult {
+private fun checkEcdhPublicKeyFormat(s: Strings): DiagResult {
     return try {
         val pub64 = DesktopCryptoManager.getPublicKeyBase64()
         val bytes = java.util.Base64.getDecoder().decode(pub64)
         val ok = bytes.isNotEmpty() && bytes[0] == 0x30.toByte() && bytes.size in 88..96
         if (ok)
-            DiagResult(DiagStatus.OK,   "EC public key: формат X.509/DER корректен (${bytes.size} байт)")
+            DiagResult(DiagStatus.OK,   s.diagPubKeyOk(bytes.size))
         else
-            DiagResult(DiagStatus.WARN, "EC public key: неожиданный формат (${bytes.size} байт)")
+            DiagResult(DiagStatus.WARN, s.diagPubKeyBadFormat(bytes.size))
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "EC public key: ошибка декодирования — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagPubKeyError(e.message.toString()))
     }
 }
 
 // ─── Storage checks ───────────────────────────────────────────────────────────
 
-private fun checkSmkStatus(): DiagResult =
+private fun checkSmkStatus(s: Strings): DiagResult =
     if (StorageKeyManager.isUnlocked)
-        DiagResult(DiagStatus.OK,   "SMK: разблокирован — двойное шифрование сообщений активно")
+        DiagResult(DiagStatus.OK,   s.diagSmkUnlocked)
     else
-        DiagResult(DiagStatus.WARN, "SMK: не разблокирован — войдите в аккаунт для активации")
+        DiagResult(DiagStatus.WARN, s.diagSmkLocked)
 
-private fun checkBinaryIntegrity(): DiagResult {
+private fun checkBinaryIntegrity(s: Strings): DiagResult {
     return try {
         val loc = object {}.javaClass.protectionDomain?.codeSource?.location
-            ?: return DiagResult(DiagStatus.WARN, "Целостность: protectionDomain недоступен")
+            ?: return DiagResult(DiagStatus.WARN, s.diagIntegrityNoDomain)
         val codeFile = File(loc.toURI())
 
         if (!codeFile.exists() || codeFile.isDirectory) {
             // Dev mode — classes dir, не JAR
-            return DiagResult(DiagStatus.INFO, "Целостность: dev-режим (.class директория) — N/A")
+            return DiagResult(DiagStatus.INFO, s.diagIntegrityDev)
         }
 
         val md = MessageDigest.getInstance("SHA-256")
@@ -865,68 +865,68 @@ private fun checkBinaryIntegrity(): DiagResult {
         when {
             stored == null -> {
                 DesktopStorage.put("binary_hash_v1", currentHash)
-                DiagResult(DiagStatus.OK, "Целостность: хэш JAR зарегистрирован ($currentHash)")
+                DiagResult(DiagStatus.OK, s.diagIntegrityRegistered(currentHash))
             }
             stored == currentHash ->
-                DiagResult(DiagStatus.OK,   "Целостность: JAR не изменён ($currentHash)")
+                DiagResult(DiagStatus.OK,   s.diagIntegrityUnchanged(currentHash))
             else ->
-                DiagResult(DiagStatus.FAIL, "Целостность: ХЭШ ИЗМЕНИЛСЯ! $stored → $currentHash")
+                DiagResult(DiagStatus.FAIL, s.diagIntegrityChanged(stored, currentHash))
         }
     } catch (e: Exception) {
-        DiagResult(DiagStatus.WARN, "Целостность: ошибка — ${e.message}")
+        DiagResult(DiagStatus.WARN, s.diagIntegrityError(e.message.toString()))
     }
 }
 
-private fun checkSecureDeletion(): DiagResult {
+private fun checkSecureDeletion(s: Strings): DiagResult {
     return try {
         val tmp = File.createTempFile("Subrosa-sec-", ".tmp")
         tmp.writeBytes(ByteArray(4096) { 0xFF.toByte() })
         DesktopStorage.secureDelete(tmp)
         if (!tmp.exists())
-            DiagResult(DiagStatus.OK,   "Безопасное удаление: 3-pass overwrite + fsync работает")
+            DiagResult(DiagStatus.OK,   s.diagSecureDeleteOk)
         else
-            DiagResult(DiagStatus.FAIL, "Безопасное удаление: файл не был удалён после wipe")
+            DiagResult(DiagStatus.FAIL, s.diagSecureDeleteFail)
     } catch (e: Exception) {
-        DiagResult(DiagStatus.FAIL, "Безопасное удаление: ошибка — ${e.message}")
+        DiagResult(DiagStatus.FAIL, s.diagSecureDeleteError(e.message.toString()))
     }
 }
 
 // ─── Runtime environment checks ───────────────────────────────────────────────
 
-private fun checkSwapProtection(): DiagResult {
+private fun checkSwapProtection(s: Strings): DiagResult {
     if (NativeProtection.memoryLockSupported)
-        return DiagResult(DiagStatus.OK, "Подкачка: mlock/VirtualLock активен — SMK заблокирован в RAM")
+        return DiagResult(DiagStatus.OK, s.diagMlockActive)
     // Probe: try to allocate a small locked buffer to update the flag
     val buf = NativeProtection.allocateLockedBuffer(32)
     buf?.free()
     return if (NativeProtection.memoryLockSupported)
-        DiagResult(DiagStatus.OK, "Подкачка: mlock/VirtualLock активен — SMK заблокирован в RAM")
+        DiagResult(DiagStatus.OK, s.diagMlockActive)
     else
         DiagResult(DiagStatus.WARN,
-            "Подкачка: mlock недоступен — секреты зануляются (SecureMemory), своп не блокирован")
+            s.diagMlockUnavailable)
 }
 
-private fun checkScreenCapture(): DiagResult {
+private fun checkScreenCapture(s: Strings): DiagResult {
     if (NativeProtection.screenCaptureProtected)
-        return DiagResult(DiagStatus.OK, "Захват экрана: окно исключено из записи экрана")
+        return DiagResult(DiagStatus.OK, s.diagScreenCaptureExcluded)
     val os = System.getProperty("os.name", "").lowercase()
     val api = when {
         os.contains("win") -> "User32.SetWindowDisplayAffinity"
         os.contains("mac") -> "NSWindowSharingNone (AppKit)"
         else               -> "X11/Wayland compositor API"
     }
-    return DiagResult(DiagStatus.WARN, "Захват экрана: защита не активна ($api)")
+    return DiagResult(DiagStatus.WARN, s.diagScreenCaptureUnprotected(api))
 }
 
-private fun checkKeyloggerProtection(): DiagResult =
+private fun checkKeyloggerProtection(s: Strings): DiagResult =
     DiagResult(DiagStatus.INFO,
-        "Кейлоггеры: защита на уровне JVM невозможна — требует OS SELinux/AppArmor")
+        s.diagKeyloggers)
 
-private fun checkSandboxing(): DiagResult {
+private fun checkSandboxing(s: Strings): DiagResult {
     val sm = System.getSecurityManager()
     return if (sm != null)
-        DiagResult(DiagStatus.OK,   "Sandboxing: SecurityManager активен (${sm.javaClass.simpleName})")
+        DiagResult(DiagStatus.OK,   s.diagSandboxActive(sm.javaClass.simpleName))
     else
         DiagResult(DiagStatus.WARN,
-            "Sandboxing: SecurityManager отсутствует — полные привилегии процесса")
+            s.diagSandboxNone)
 }
