@@ -41,6 +41,15 @@ Builds:
     gradleprops:
       - subrosaAllowUnpinnedRelease=true
 
+  - versionName: 1.1.5
+    versionCode: 9
+    commit: 6972e4dd264f30134c92ee9f7606af8b31407b87
+    subdir: app
+    gradle:
+      - foss
+    gradleprops:
+      - subrosaAllowUnpinnedRelease=true
+
 MaintainerNotes: |-
   Build the `foss` product flavour. It links no Google code at all: no Firebase,
   no Play Services -- verified by inspecting the APK's own dex for
