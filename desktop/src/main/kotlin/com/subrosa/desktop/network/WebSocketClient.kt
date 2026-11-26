@@ -2200,6 +2200,7 @@ object WebSocketClient {
             put("from", myFingerprint)
             put("to",   to)
             put("id",   msgId)
+            put("message_id", msgId)
             put("signature", signature)
         })
     }
@@ -4653,10 +4654,27 @@ object WebSocketClient {
 
             // ── Status events ──────────────────────────────────────────────────
             "typing"    -> onTypingReceived?.invoke(json.optString("from"))
-            "read"      -> onReadReceived?.invoke(json.optString("id"))
+            // Both receipts are written to storage here, not only handed to
+            // whatever chat screen happens to be open. Android's handlers
+            // have always called markRead()/markDelivered() themselves;
+            // desktop's only fired a UI callback, so a receipt arriving while
+            // the chat was closed was lost and the message kept showing as
+            // merely sent for good. Same gap as the edit/delete handlers
+            // below — found while fixing those, 2026-11-26.
+            "read"      -> {
+                val msgId = json.optString("id")
+                json.optString("from", "").takeIf { it.isNotEmpty() }?.let { from ->
+                    ChatStorage.markRead(myFingerprint, from, msgId)
+                }
+                onReadReceived?.invoke(msgId)
+            }
             "delivered" -> {
-                json.optString("from", "").takeIf { it.isNotEmpty() }?.let { ContactHealthManager.recordDelivered(it) }
-                onDeliveredReceived?.invoke(json.optString("id"))
+                val msgId = json.optString("id")
+                json.optString("from", "").takeIf { it.isNotEmpty() }?.let { from ->
+                    ContactHealthManager.recordDelivered(from)
+                    ChatStorage.markDelivered(myFingerprint, from, msgId)
+                }
+                onDeliveredReceived?.invoke(msgId)
             }
 
             // ── "Забота о собеседнике": peer health-check ping/pong ────────────
@@ -4749,13 +4767,47 @@ object WebSocketClient {
                     DesktopLog.e("WebSocketClient", "edit decrypt failed from ${DesktopLog.fp(from)} — ${it.message}")
                     return
                 }
+                // Persisted here, in the network layer, for the same
+                // reason as message_delete below: onEditReceived only reaches
+                // a mounted ChatScreen, and that screen patched its in-memory
+                // list ONLY — so an edit arriving with the chat closed was
+                // lost outright, and even with it open the old text came back
+                // the moment the chat was reopened. Android's screen did
+                // persist it; desktop's never has. Found live 2026-11-26.
+                // Copying the stored message keeps isOwn, reactions, media
+                // paths and timers, which saveOrUpdateMessage() overwrites
+                // from whatever it is handed.
+                ChatStorage.loadMessages(myFingerprint, from)
+                    .find { it.id == msgId }
+                    ?.let { stored ->
+                        ChatStorage.saveOrUpdateMessage(
+                            myFingerprint, from,
+                            stored.copy(text = newText, isEdited = true)
+                        )
+                    }
                 onEditReceived?.invoke(msgId, newText)
             }
 
             // Server relays "message_delete" as-is
             "message_delete" -> {
-                val msgId = json.getString("id")
+            // Both spellings, deliberately. Android has always sent
+            // "message_id" here and desktop "id", and each client read only
+            // its own spelling, so "delete for everyone" between a phone and
+            // a PC has never worked in either direction — the frame arrived
+            // and the id lookup threw. server.py's
+            // sanitize_anon_chat_control() even documents the divergence
+            // ("message_id (Android) / id (Desktop)") and carries both
+            // through untouched. Sending both, and accepting either on
+            // receipt, is what makes an already-shipped client on the other
+            // end work too. The signature covers only the id itself, so the
+            // extra field changes nothing about it. Found live 2026-11-26.
+                val msgId = json.optString("message_id", "")
+                    .ifBlank { json.optString("id", "") }
                 val from  = json.optString("from", "")
+                if (msgId.isBlank()) {
+                    DesktopLog.e("WebSocketClient", "message_delete: no message id in the frame")
+                    return
+                }
                 // S6-53, STEP 10 -- see CHAT_CONTROL_ID_MAX_LEN's own comment.
                 if (from.isEmpty() || msgId.length > CHAT_CONTROL_ID_MAX_LEN) return
                 // S6-54 (external review 2026-09-06): this platform
@@ -4782,6 +4834,13 @@ object WebSocketClient {
                     DesktopLog.e("WebSocketClient", "message_delete: ${DesktopLog.fp(from)} tried to delete someone else's (our) message ${DesktopLog.fp(msgId)} — rejected")
                     return
                 }
+                // Persisted here rather than left to the chat screen:
+                // onMessageDeleted only reaches a MOUNTED ChatScreen, so a
+                // delete arriving while that chat was closed was dropped and
+                // the message stayed. Android's own handler has always
+                // deleted from storage itself. Deleting twice is harmless —
+                // ChatStorage.deleteMessage() is id-keyed.
+                ChatStorage.deleteMessage(myFingerprint, from, msgId)
                 onMessageDeleted?.invoke(from, msgId)
             }
 

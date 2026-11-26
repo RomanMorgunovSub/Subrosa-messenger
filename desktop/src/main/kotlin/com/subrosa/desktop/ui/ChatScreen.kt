@@ -1912,6 +1912,17 @@ private fun doSend(
         WebSocketClient.sendEdit(contact, editingMsg.id, text)
         val i = messages.indexOfFirst { it.id == editingMsg.id }
         if (i >= 0) messages[i] = messages[i].copy(text = text, isEdited = true)
+        // The in-memory list was the ONLY place this landed: our own edit
+        // came back as the original text as soon as the chat was reopened.
+        // Android has always written it through. Found live 2026-11-26.
+        ChatStorage.loadMessages(myId, contact)
+            .find { it.id == editingMsg.id }
+            ?.let { stored ->
+                ChatStorage.saveOrUpdateMessage(
+                    myId, contact,
+                    stored.copy(text = text, isEdited = true)
+                )
+            }
         onDone()
         return
     }

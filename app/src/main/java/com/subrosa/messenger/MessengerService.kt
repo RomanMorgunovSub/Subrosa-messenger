@@ -3241,20 +3241,46 @@ class MessengerService : Service() {
                 val from = json.getString("from")
                 val encryptedText = json.getString("text")
                 val signature = json.optString("signature", null)
+                // The on-disk fallback every other handler in this file has:
+                // publicKeys is hydrated from storage at registration, so a
+                // contact added AFTER connecting — i.e. a first contact — had
+                // no entry, and an edit from them was dropped with no log and
+                // no else branch at all. Found live 2026-11-26.
                 val senderPublicKey = publicKeys[from]
-                if (signature != null && senderPublicKey != null &&
-                    CryptoManager.verify(encryptedText, signature, senderPublicKey)) {
+                    ?: ChatStorage.getContactPublicKey(this@MessengerService, from)
+                        ?.also { publicKeys[from] = it }
+                if (signature == null || senderPublicKey == null) {
+                    Log.e(TAG, "edit: нет подписи или доверенного ключа отправителя — отклонено")
+                    return
+                }
+                if (CryptoManager.verify(encryptedText, signature, senderPublicKey)) {
                     // Rethrown on decrypt failure (external review 2026-08-23) --
                     // was catch-and-log-only, so anon_delivery_ack would confirm
                     // an edit that was never actually applied. Matches the
                     // "message"/session_init/voice pattern in this same file.
                     try {
                         val decryptedText = CryptoManager.decrypt(encryptedText)
+                        // Written through here, not only in the chat screen:
+                        // onEditReceived reaches a screen that is actually
+                        // open, so an edit arriving with the chat closed used
+                        // to be lost for good.
+                        val myId = UserStorage.getUserId(this@MessengerService)
+                        ChatStorage.loadMessages(this@MessengerService, myId, from)
+                            .find { it.id == messageId }
+                            ?.let { stored ->
+                                ChatStorage.saveOrUpdateMessage(
+                                    this@MessengerService, myId, from,
+                                    stored.copy(text = decryptedText, isEdited = true)
+                                )
+                            }
                         withContext(Dispatchers.Main) { onEditReceived?.invoke(messageId, decryptedText) }
                     } catch (e: Exception) {
                         Log.e(TAG, "Ошибка расшифровки edit: ${e.message}")
                         throw e
                     }
+                } else {
+                    // Was an empty else: a rejected edit left no trace at all.
+                    Log.e(TAG, "edit: неверная подпись — отклонено")
                 }
             }
 
@@ -3296,7 +3322,14 @@ class MessengerService : Service() {
                 // actually rejected, same class of bug already fixed in
                 // edit/reaction/session_init.
                 val from = json.getString("from")
-                val messageId = json.getString("message_id")
+                // Either spelling — desktop sends "id" (see
+                // sendDeleteMessage()'s own comment).
+                val messageId = json.optString("message_id", "")
+                    .ifEmpty { json.optString("id", "") }
+                if (messageId.isEmpty()) {
+                    Log.e(TAG, "message_delete: во фрейме нет идентификатора сообщения")
+                    return
+                }
                 // Defense-in-depth (S6-53, STEP 10): a compromised server
                 // could hand this device an arbitrary frame directly, and a
                 // valid signature only proves the authenticated `from`
@@ -6259,6 +6292,13 @@ class MessengerService : Service() {
                 put("from", username)
                 put("to", to)
                 put("message_id", messageId)
+                // Desktop has always sent this concept as "id" and read only
+                // "id", so a delete between a phone and a PC never applied in
+                // either direction. Both spellings now go out and either is
+                // accepted on receipt, so an already-shipped client on the
+                // other end works too. The signature covers the id alone, so
+                // the extra field does not affect it. Found live 2026-11-26.
+                put("id", messageId)
                 put("signature", CryptoManager.sign(ChatControlTranscripts.messageDelete(messageId)))
             })
         }
