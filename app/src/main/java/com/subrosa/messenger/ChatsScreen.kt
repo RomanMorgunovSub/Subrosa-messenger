@@ -174,7 +174,8 @@ fun ChatsScreen(
             // treats an entry as a peer. MessengerService.isSelfChat() stops
             // anything written here from reaching the server. It is listed
             // once it holds something, or once there is any other chat, so a
-            // brand-new user still gets the "add a contact" empty state.
+            // brand-new user still gets the "add a contact" empty state —
+            // which is drawn below this row, not above it.
             val savedId  = UserStorage.getUserId(context)
             val savedMsgs = ChatStorage.loadMessages(context, savedId, savedId)
             items.add(ChatItem.Contact(
@@ -260,12 +261,6 @@ fun ChatsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp)
                 ) {
-                    if (searchQuery.isBlank() && chatItems.all {
-                            it is ChatItem.Contact &&
-                            it.userId.equals(UserStorage.getUserId(context), true)
-                        }) {
-                        item { ChatsEmptyState(title = s.chatsEmpty, hint = s.chatsEmptyHint) }
-                    }
                     items(
                         displayedItems,
                         key = { item -> chatItemKey(item) }
@@ -313,6 +308,12 @@ fun ChatsScreen(
                                 thickness = 0.5.dp
                             )
                         }
+                    }
+                    if (searchQuery.isBlank() && chatItems.all {
+                            it is ChatItem.Contact &&
+                            it.userId.equals(UserStorage.getUserId(context), true)
+                        }) {
+                        item { ChatsEmptyState(title = s.chatsEmpty, hint = s.chatsEmptyHint) }
                     }
                 }
             }

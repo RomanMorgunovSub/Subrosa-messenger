@@ -541,6 +541,19 @@ fun ChatScreen(
         }
     }
 
+    // onChannelReady above is a single field on a singleton: whichever
+    // screen registered last wins it, and any path that establishes the
+    // channel without invoking it leaves this input locked with no way out
+    // but closing the chat. So the real state is also polled, but only while
+    // the input is actually locked — isChannelReady() is two map lookups, and
+    // this loop ends the moment it returns true.
+    LaunchedEffect(contact, channelReady) {
+        while (!channelReady) {
+            kotlinx.coroutines.delay(2_000)
+            channelReady = WebSocketClient.isChannelReady(contact)
+        }
+    }
+
     // Local "seen" flush — clears this contact's chat-list badge as soon as
     // the chat is on screen in a focused window, with no dwell. Separate
     // from the read-receipt dwell below on purpose: the badge is this

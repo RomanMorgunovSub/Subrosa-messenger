@@ -507,6 +507,19 @@ fun ChatScreen(
                 service.onChannelReady = { contact ->
                     if (contact == recipient) channelReady = true
                 }
+                // That callback is a single field on the service: whichever
+                // screen registered last wins it, and any path that
+                // establishes the channel without invoking it leaves this
+                // input locked with no way out but leaving the chat. So the
+                // real state is polled too, but only while it is locked —
+                // isChannelReady() is two map lookups, and the loop ends as
+                // soon as it returns true.
+                scope.launch {
+                    while (!channelReady) {
+                        kotlinx.coroutines.delay(2_000)
+                        channelReady = service.isChannelReady(recipient)
+                    }
+                }
 
                 // sendRead() in the recipient-keyed LaunchedEffect below can race ahead
                 // of this binding (both LaunchedEffects launch on first composition, no

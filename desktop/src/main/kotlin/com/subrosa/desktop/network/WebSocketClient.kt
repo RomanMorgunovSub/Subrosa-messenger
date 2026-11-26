@@ -1177,6 +1177,20 @@ object WebSocketClient {
             val freshTag = objAttempt?.optString("mailbox_tag", null)
             AnonTokenManager.addContactTokens(from, tokens)
             flushPendingAnon(from)
+            // The channel IS established the moment a token batch lands,
+            // whichever path carried it — but only the mailbox branch said
+            // so. This one did not, so bootstrapChannelFor()'s retry loop
+            // kept running and, worse, nothing ever told an open chat: its
+            // input stayed locked on "establishing secure channel" until the
+            // screen was closed and reopened. That is the normal course of a
+            // first contact, not an edge case — the first deposit goes out
+            // by mailbox and the peer's reciprocal batch comes back by
+            // anon_message, which lands here. Found live on a first PC↔phone
+            // contact, 2026-11-26. addContact() mirrors Android's branch,
+            // which has always had it.
+            markChannelReady(from)
+            ChatStorage.addContact(from)
+            onChannelReady?.invoke(from)
 
             // Refreshed to the sender's persistent tag instead of cleared —
             // see AnonTokenManager.getOrCreateMyPersistentMailboxTag()'s

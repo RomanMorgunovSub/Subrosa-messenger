@@ -7552,6 +7552,16 @@ class MessengerService : Service() {
                 val freshTag = objAttempt?.optString("mailbox_tag", null)
                 AnonTokenManager.addContactTokens(this@MessengerService, from, tokens)
                 flushPendingAnon(from)
+                // The channel IS established once a batch lands, whichever
+                // path carried it. Only the mailbox branch said so; this one
+                // left bootstrapChannelFor()'s retry loop running and never
+                // told an open chat, whose input stayed locked on
+                // "establishing secure channel" until it was reopened. A
+                // first contact normally ends here — our deposit goes out by
+                // mailbox, the peer's reciprocal batch comes back by
+                // anon_message. Found live 2026-11-26.
+                markChannelReady(from)
+                withContext(Dispatchers.Main) { onChannelReady?.invoke(from) }
 
                 // Refreshed to the sender's persistent tag instead of cleared —
                 // see AnonTokenManager.getOrCreateMyPersistentMailboxTag(),

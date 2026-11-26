@@ -178,26 +178,10 @@ fun ChatsScreen(
         HorizontalDivider(color = SubrosaTheme.divider, thickness = 0.5.dp)
 
         // ── Contact / group / channel list ────────────────────────────────────
-        // The "no contacts yet" prompt is a row at the top of the list rather
-        // than a replacement for it: Saved messages is always present, and a
-        // new user has to be able to reach it before adding anyone.
+        // The "no contacts yet" prompt is the LAST row rather than a
+        // replacement for the list: Saved messages is always present and is
+        // pinned first, so the prompt must not push it down the screen.
         LazyColumn(Modifier.fillMaxSize()) {
-            if (contacts.none { it != myId } && groups.isEmpty() && channels.isEmpty()) {
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(AppIcons.get("HUMAN_AVATAR_PLACEHOLDER"), contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = SubrosaTheme.textSecondary.copy(alpha = 0.3f))
-                        Spacer(Modifier.height(8.dp))
-                        Text(s.chatsNoContacts, color = SubrosaTheme.textSecondary.copy(0.5f))
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(onClick = { showAddDialog = true }) { Text(s.chatsAddContact) }
-                    }
-                }
-            }
                 // Channels feature disabled — see plan history to re-enable.
                 // items(channels, key = { "channel_${it.id}" }) { channel ->
                 //     ListItem(
@@ -315,6 +299,22 @@ fun ChatsScreen(
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = SubrosaTheme.divider)
                 }
+            if (contacts.none { it != myId } && groups.isEmpty() && channels.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(AppIcons.get("HUMAN_AVATAR_PLACEHOLDER"), contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = SubrosaTheme.textSecondary.copy(alpha = 0.3f))
+                        Spacer(Modifier.height(8.dp))
+                        Text(s.chatsNoContacts, color = SubrosaTheme.textSecondary.copy(0.5f))
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = { showAddDialog = true }) { Text(s.chatsAddContact) }
+                    }
+                }
+            }
         }
     }
 
