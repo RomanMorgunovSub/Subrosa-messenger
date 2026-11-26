@@ -5505,6 +5505,9 @@ class MessengerService : Service() {
         bootstrapToken: String? = null
     ): String {
         val id = msgId ?: UUID.randomUUID().toString()
+        // Saved messages: the caller still gets an id so the UI stores the
+        // note locally, but nothing is transmitted.
+        if (isSelfChat(to)) return id
         // Found live 2026-09-18: this used to log "ОТПРАВЛЕНО" (SENT) right
         // here, unconditionally, before the coroutine below had even checked
         // whether a session exists — let alone attempted a real network
@@ -5712,6 +5715,7 @@ class MessengerService : Service() {
     }
 
     private fun sendEncrypted(to: String, text: String, publicKey: String, messageId: String? = null) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         val id = messageId ?: UUID.randomUUID().toString()
         MessageQueue.remove(this@MessengerService, id)
         val pqKey = resolvePqKey(to)
@@ -5835,7 +5839,18 @@ class MessengerService : Service() {
     private fun voiceSignatureTranscript(voiceId: String, duration: Int, encryptedData: String): String =
         "SUBROSA_VOICE_V1:$voiceId:$duration:$encryptedData"
 
+    /** True when a chat id is this device's own id, i.e. the local "Saved
+     *  messages" notebook. Nothing addressed there may reach the server.
+     *  Every 1:1 send entry point returns early on it, and so does
+     *  sendAnonOrDirect() as a backstop — the backstop alone is not enough,
+     *  because the media senders resolve peer keys and queue a pending send
+     *  before they ever reach it. Mirrors Desktop's
+     *  WebSocketClient.isSelfChat(). Added 2026-11-26. */
+    fun isSelfChat(id: String): Boolean =
+        id.isNotBlank() && id.equals(UserStorage.getUserId(this), ignoreCase = true)
+
     fun sendVoice(to: String, voiceBase64: String, voiceId: String, duration: Int) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         Log.i(TAG, "ОТПРАВЛЕНО voice $voiceId → $to @ ${System.currentTimeMillis()}")
         scope.launch(Dispatchers.IO) {
             try {
@@ -5941,6 +5956,7 @@ class MessengerService : Service() {
      *  (batched video circle chunks) drained a pool with no early warning
      *  since this and other call sites each used to check it independently. */
     fun sendTyping(to: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!isConnected) return
         val now = System.currentTimeMillis()
         if (now - (lastTypingSentAt[to] ?: 0L) < 3_000L) return
@@ -5954,6 +5970,7 @@ class MessengerService : Service() {
     }
 
     fun sendRead(to: String, messageId: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         Log.i(TAG, "ОТПРАВЛЯЮ квитанцию read id=$messageId → $to @ ${System.currentTimeMillis()}")
         val packet = JSONObject().apply {
             put("type", "read")
@@ -6026,6 +6043,7 @@ class MessengerService : Service() {
     // claims. When no token is available, the packet is queued and a token
     // refill/mailbox bootstrap is kicked off instead of sending in the clear.
     private fun sendAnonOrDirect(to: String, packet: JSONObject) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         // These types carry no per-message signature of their own (S6-66
         // follow-up, external review 2026-09-09) — the original fix required
         // a verified sender_cert instead, but that depends on a per-server
@@ -6161,6 +6179,7 @@ class MessengerService : Service() {
     }
 
     fun sendReaction(to: String, messageId: String, emoji: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         scope.launch(Dispatchers.IO) {
             try {
                 val cachedKey = publicKeys[to] ?: return@launch
@@ -6190,6 +6209,7 @@ class MessengerService : Service() {
     }
 
     fun sendEdit(to: String, messageId: String, newText: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!isConnected) return
         val cachedKey = publicKeys[to] ?: return
         val cachedPqKey = resolvePqKey(to) ?: return
@@ -6216,6 +6236,7 @@ class MessengerService : Service() {
     }
 
     fun sendDeleteMessage(to: String, messageId: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         // No isConnected guard on purpose — sendAnonOrDirect() already
         // queues correctly when offline (queuePendingAnon), same as every
         // other send path. This function used to bail out entirely while
@@ -6269,6 +6290,7 @@ class MessengerService : Service() {
     }
 
     fun sendDisappearTimer(to: String, seconds: Long) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!isConnected) return
         scope.launch(Dispatchers.IO) {
             sendAnonOrDirect(to, JSONObject().apply {
@@ -6282,6 +6304,7 @@ class MessengerService : Service() {
     }
 
     fun sendImage(to: String, chunks: List<String>) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!isConnected) return
 
         val imageId = UUID.randomUUID().toString()
@@ -6350,6 +6373,7 @@ class MessengerService : Service() {
     }
 
     fun sendFile(to: String, fileName: String, chunks: List<String>, fileId: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!isConnected) {
             Log.w(TAG, "sendFile: не подключены к серверу")
             return
@@ -6502,6 +6526,7 @@ class MessengerService : Service() {
     }
 
     fun sendVideoCircle(to: String, videoId: String, videoBytes: ByteArray, duration: Int, encFilePath: String = "") {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         Log.i(TAG, "ОТПРАВЛЕНО video_circle $videoId → $to @ ${System.currentTimeMillis()}")
         if (!isConnected) {
             if (encFilePath.isNotEmpty()) {
@@ -7678,6 +7703,7 @@ class MessengerService : Service() {
     }
 
     fun sendViaMailbox(to: String, text: String, publicKey: String, mailboxTag: String, messageId: String? = null) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         val id = messageId ?: java.util.UUID.randomUUID().toString()
         MessageQueue.remove(this, id)
         scope.launch(Dispatchers.IO) {

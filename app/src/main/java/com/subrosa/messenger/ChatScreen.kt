@@ -499,7 +499,10 @@ fun ChatScreen(
                 // opening the chat is exactly the moment the user wants to write, per
                 // the "retry on demand" half of the schedule (background timer covers
                 // the rest even if the chat is never reopened).
-                channelReady = service.isChannelReady(recipient)
+                // Saved messages has no peer, so no channel to establish —
+                // bootstrapping one would ask the server for our own bundle.
+                val isSaved = service.isSelfChat(recipient)
+                channelReady = isSaved || service.isChannelReady(recipient)
                 if (!channelReady) service.bootstrapChannelFor(recipient)
                 service.onChannelReady = { contact ->
                     if (contact == recipient) channelReady = true
@@ -996,7 +999,10 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable(onClick = onOpenContactInfo)
                     ) {
-                        val recipientName = ChatStorage.getContactName(context, recipient)
+                        // The local "Saved messages" notebook is our own id.
+                        val recipientName =
+                            if (recipient.equals(UserStorage.getUserId(context), true)) s.chatsSavedMessages
+                            else ChatStorage.getContactName(context, recipient)
                         val avatarColor = remember(recipientName) {
                             listOf(c.primaryBlue, Color(0xFFE74C3C), Color(0xFF27AE60),
                                 Color(0xFFF39C12), Color(0xFF9B59B6), Color(0xFF1ABC9C)
@@ -1473,7 +1479,7 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${ChatStorage.getContactName(context, recipient)} ${s.chatTyping}${".".repeat(typingDots)}",
+                    text = "${if (recipient.equals(UserStorage.getUserId(context), true)) s.chatsSavedMessages else ChatStorage.getContactName(context, recipient)} ${s.chatTyping}${".".repeat(typingDots)}",
                     fontSize = 15.sp,
                     color = c.textPrimary.copy(alpha = 0.6f),
                     fontFamily = JetBrainsMono

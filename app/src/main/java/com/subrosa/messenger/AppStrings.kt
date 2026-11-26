@@ -37,6 +37,7 @@ interface IStr2 {
     val chatsAddContact: String; val chatsInviteCode: String
     val chatsContactAdded: (String) -> String; val chatsCreateTitle: String
     val chatsOwnInviteCode: String; val chatsInvalidOrExpiredInvite: String
+    val chatsSavedMessages: String
     val chatsCreateContact: String; val chatsCreateGroup: String
     val chatsSubscribeChannel: String; val chatsCreateChannel: String
     val chatsChannelSubscribeTitle: String; val chatsChannelLinkLabel: String
@@ -489,6 +490,7 @@ private val ru2 = object : IStr2 {
     override val chatsInviteCode = "Invite-код"
     override val chatsContactAdded: (String) -> String = { "Контакт добавлен: $it" }
     override val chatsOwnInviteCode = "Это ваш аккаунт"
+    override val chatsSavedMessages = "Избранное"
     override val chatsInvalidOrExpiredInvite = "Неверный или истёкший инвайт-код"
     override val chatsCreateTitle = "Создать"
     override val chatsCreateContact = "Добавить контакт"
@@ -1205,6 +1207,7 @@ private val en2 = object : IStr2 {
     override val chatsInviteCode = "Invite code"
     override val chatsContactAdded: (String) -> String = { "Contact added: $it" }
     override val chatsOwnInviteCode = "This is your own account"
+    override val chatsSavedMessages = "Saved messages"
     override val chatsInvalidOrExpiredInvite = "Invalid or expired invite code"
     override val chatsCreateTitle = "Create"
     override val chatsCreateContact = "Add contact"

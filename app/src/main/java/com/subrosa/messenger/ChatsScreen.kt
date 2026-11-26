@@ -168,6 +168,21 @@ fun ChatsScreen(
             //     items.add(ChatItem.ChannelItem(channel, lastPost))
             // }
 
+            // "Saved messages" — the local notebook. Its chat id is this
+            // device's own user id, and it is deliberately NOT a stored
+            // contact: everything else that walks ChatStorage.getContacts()
+            // treats an entry as a peer. MessengerService.isSelfChat() stops
+            // anything written here from reaching the server. It is listed
+            // once it holds something, or once there is any other chat, so a
+            // brand-new user still gets the "add a contact" empty state.
+            val savedId  = UserStorage.getUserId(context)
+            val savedMsgs = ChatStorage.loadMessages(context, savedId, savedId)
+            items.add(ChatItem.Contact(
+                savedId, s.chatsSavedMessages,
+                savedMsgs.lastOrNull()?.text ?: s.chatsNoMessages,
+                0, savedMsgs.lastOrNull()?.timestamp ?: 0L))
+            index["c_$savedId"] = savedMsgs.map { it.text }
+
             items.sortByDescending { item ->
                 when (item) {
                     is ChatItem.Contact -> item.lastTimestamp
@@ -175,6 +190,10 @@ fun ChatsScreen(
                     is ChatItem.ChannelItem -> 0L
                 }
             }
+
+            // Pinned above everything, whatever its last-message time.
+            val savedIdx = items.indexOfFirst { it is ChatItem.Contact && it.userId == savedId }
+            if (savedIdx > 0) items.add(0, items.removeAt(savedIdx))
 
             val muted = computeMutedIds(items)
             withContext(Dispatchers.Main) { chatItems = items; chatMessageIndex = index; mutedIds = muted }
@@ -233,9 +252,7 @@ fun ChatsScreen(
                 .background(bgGradient)
                 .padding(padding)
         ) {
-            if (chatItems.isEmpty()) {
-                ChatsEmptyState(title = s.chatsEmpty, hint = s.chatsEmptyHint)
-            } else if (searchQuery.isNotBlank() && displayedItems.isEmpty()) {
+            if (searchQuery.isNotBlank() && displayedItems.isEmpty()) {
                 ChatsEmptyState(title = s.chatsSearchNoResults)
             } else {
 
@@ -243,6 +260,12 @@ fun ChatsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp)
                 ) {
+                    if (searchQuery.isBlank() && chatItems.all {
+                            it is ChatItem.Contact &&
+                            it.userId.equals(UserStorage.getUserId(context), true)
+                        }) {
+                        item { ChatsEmptyState(title = s.chatsEmpty, hint = s.chatsEmptyHint) }
+                    }
                     items(
                         displayedItems,
                         key = { item -> chatItemKey(item) }
@@ -262,7 +285,12 @@ fun ChatsScreen(
                                     lastTimestamp = item.lastTimestamp,
                                     isMuted = chatItemKey(item) in mutedIds,
                                     onClick = { onOpenChat(item.userId) },
-                                    onLongClick = { chatActionsTarget = item }
+                                    // No mute / delete / contact info on a
+                                    // chat that has no other side.
+                                    onLongClick = {
+                                        if (!item.userId.equals(UserStorage.getUserId(context), true))
+                                            chatActionsTarget = item
+                                    }
                                 )
                                 is ChatItem.GroupChat -> GroupChatCard(
                                     group = item.group,

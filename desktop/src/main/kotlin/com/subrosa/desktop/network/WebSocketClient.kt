@@ -638,6 +638,7 @@ object WebSocketClient {
      *  packet is queued and a token refill/mailbox bootstrap is kicked off
      *  instead of sending in the clear. */
     private fun sendAnonOrDirect(to: String, packet: JSONObject) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         // These types carry no per-message signature of their own (S6-66
         // follow-up) — mirrors Android's own fix exactly, see
         // ANON_DELIVERY_REQUIRES_IDENTITY_SIGNATURE's own comment. The
@@ -1216,6 +1217,7 @@ object WebSocketClient {
     /** Deposits an encrypted first message + our token pool into [mailboxTag]'s
      *  mailbox, for a contact we've never connected to directly yet. */
     fun sendViaMailbox(to: String, text: String, publicKey: String, mailboxTag: String, messageId: String? = null) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         val id = messageId ?: java.util.UUID.randomUUID().toString()
         try {
             // freshTokensToShare(), not tokensToShareWith() — see its own
@@ -1623,6 +1625,17 @@ object WebSocketClient {
     val myFingerprint: String
         get() = computeFingerprint(DesktopCryptoManager.getPublicKeyBase64())
 
+    /** True when a chat id is our own fingerprint, i.e. the local "Saved
+     *  messages" chat. Nothing addressed there may reach the server: it is a
+     *  notebook, not a conversation. Every 1:1 send entry point below returns
+     *  early on it, and so does sendAnonOrDirect() as a backstop — guarding
+     *  only the backstop is not enough, because the media senders look up peer
+     *  keys and call requestBundleFor() before they ever get that far, which
+     *  would ask the server for our own bundle and queue a pending send that
+     *  never drains. Added 2026-11-26. */
+    fun isSelfChat(id: String): Boolean =
+        id.isNotBlank() && id.equals(myFingerprint, ignoreCase = true)
+
     fun connect(name: String) {
         displayName      = name
         userDisconnected = false
@@ -1997,6 +2010,7 @@ object WebSocketClient {
     // recipient (Android or another Desktop) ever learned a message was a
     // reply. Same field name Android already uses (`reply_to_id`).
     fun sendText(to: String, text: String, msgId: String, replyToId: String? = null): Boolean {
+        if (isSelfChat(to)) return true   // Saved messages: never leaves this device
         if (!handshakeDone) return false
         ContactHealthManager.recordOutgoingAttempt(to)
         return trySend(to, text, msgId, replyToId)
@@ -2091,6 +2105,7 @@ object WebSocketClient {
      *  pool almost instantly). Proactive refill-on-low-pool is handled
      *  centrally inside sendAnonOrDirect() now. */
     fun sendTyping(to: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         val now = System.currentTimeMillis()
         if (now - (lastTypingSentAt[to] ?: 0L) < 3_000L) return
@@ -2115,6 +2130,7 @@ object WebSocketClient {
     }
 
     fun sendRead(to: String, msgId: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         sendAnonOrDirect(to, JSONObject().apply {
             put("type", "read")
@@ -2126,6 +2142,7 @@ object WebSocketClient {
 
     /** Server expects type="edit" with fields: to, id, text */
     fun sendEdit(to: String, msgId: String, newText: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         // Edit messages use legacy ephemeral ECDH (the edit protocol frame
         // doesn't carry a session_header, so Double-Ratchet is not applicable here).
@@ -2153,6 +2170,7 @@ object WebSocketClient {
 
     /** Server expects type="message_delete" relayed by "to" */
     fun sendDelete(to: String, msgId: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         // Signed as of S6-54 (external review 2026-09-06) -- this platform
         // previously sent NO signature at all, so any authenticated contact
         // could ask a recipient to delete an arbitrary message id with
@@ -2181,6 +2199,7 @@ object WebSocketClient {
      *  message signature over the ciphertext rather than a control-envelope
      *  transcript signature. */
     fun sendReaction(to: String, msgId: String, emoji: String) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         val peerKey = peerPublicKeys[to] ?: run {
             DesktopLog.e("WebSocketClient", "no peer key for ${DesktopLog.fp(to)}, dropping reaction")
@@ -2211,6 +2230,7 @@ object WebSocketClient {
      *  The value must already be one of CHAT_CONTROL_DISAPPEAR_TIMER_ALLOWED
      *  (the UI only offers those 4) — the server rejects anything else too. */
     fun sendDisappearTimer(to: String, seconds: Long) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         sendAnonOrDirect(to, JSONObject().apply {
             put("type",      "disappear_timer")
@@ -2227,6 +2247,7 @@ object WebSocketClient {
      * same chunk size (120 000 Base64 chars ≈ 90 KB binary), same signing.
      */
     fun sendImage(to: String, rawBytes: ByteArray, geo: String? = null) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         val peerPubKey = peerPublicKeys[to]
             ?: DesktopCryptoManager.getPeerPublicKey(to)
@@ -2278,6 +2299,7 @@ object WebSocketClient {
      * layout as sendImage() — the format is generic, not image-specific.
      */
     fun sendFile(to: String, fileName: String, rawBytes: ByteArray) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         if (!handshakeDone) return
         val peerPubKey = peerPublicKeys[to]
             ?: DesktopCryptoManager.getPeerPublicKey(to)
@@ -2369,6 +2391,7 @@ object WebSocketClient {
         "SUBROSA_VOICE_V1:$voiceId:$duration:$encryptedData"
 
     fun sendVoice(to: String, voiceBase64: String, voiceId: String, duration: Int) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         val peerPubKey = peerPublicKeys[to] ?: DesktopCryptoManager.getPeerPublicKey(to)
         val peerPqKey = peerPqPublicKeys[to]
         if (peerPubKey == null || peerPqKey == null) {
@@ -2409,6 +2432,7 @@ object WebSocketClient {
      *  single-use; one chunk per token would burn the whole shared pool on
      *  a single video). */
     fun sendVideoCircle(to: String, videoId: String, videoBytes: ByteArray, duration: Int) {
+        if (isSelfChat(to)) return   // Saved messages: never leaves this device
         val peerPubKey = peerPublicKeys[to] ?: DesktopCryptoManager.getPeerPublicKey(to)
         val peerPqKey = peerPqPublicKeys[to]
         if (peerPubKey == null || peerPqKey == null) {

@@ -135,7 +135,11 @@ fun ChatScreen(
 ) {
     val s            = LocalStrings.current
     val myId         = WebSocketClient.myFingerprint
-    val contactLabel = ChatStorage.getContactName(contact)
+    // The local "Saved messages" notebook is this device's own fingerprint;
+    // nothing sent in it reaches the server (WebSocketClient.isSelfChat()).
+    val isSavedChat  = WebSocketClient.isSelfChat(contact)
+    val contactLabel = if (isSavedChat) s.chatsSavedMessages
+                       else ChatStorage.getContactName(contact)
     val clipboard    = LocalClipboardManager.current
     val scope        = rememberCoroutineScope()
 
@@ -673,7 +677,7 @@ fun ChatScreen(
                 // ContactInfoScreen (reached by tapping the header above) —
                 // only the call buttons stay up here now, mirrors Android's
                 // identical trim.
-                IconButton(onClick = { CallUiState.startCall(contact, false) }) {
+                if (!isSavedChat) IconButton(onClick = { CallUiState.startCall(contact, false) }) {
                     Icon(
                         AppIcons.get("SOUND_CALL"),
                         contentDescription = "Позвонить",
@@ -681,7 +685,7 @@ fun ChatScreen(
                         modifier = Modifier.size(28.dp)
                     )
                 }
-                IconButton(onClick = { CallUiState.startCall(contact, true) }) {
+                if (!isSavedChat) IconButton(onClick = { CallUiState.startCall(contact, true) }) {
                     Icon(
                         AppIcons.get("VIDEO_CALL"),
                         contentDescription = "Видеозвонок",
@@ -1888,7 +1892,8 @@ private fun doSend(
     // entirely missing on Desktop (see ContactHealthManager.isSendBlocked()'s
     // own comment). Checked here, once, so both call sites (Enter key and
     // the send button) get it without duplicating the condition.
-    if (ContactHealthManager.isSendBlocked(contact)) {
+    // A chat with ourselves has no session to be unhealthy.
+    if (!WebSocketClient.isSelfChat(contact) && ContactHealthManager.isSendBlocked(contact)) {
         onBlocked()
         return
     }

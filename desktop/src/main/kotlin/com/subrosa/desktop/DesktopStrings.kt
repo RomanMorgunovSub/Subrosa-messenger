@@ -46,6 +46,8 @@ interface Strings {
     val chatsInvalidLinkFormat: String
     val chatsInvalidOrExpiredLink: String
     val chatsOwnInviteCode: String
+    val chatsSavedMessages: String
+    val chatsYouPrefix: String
     val chatsMyInviteTitle: String
     val chatsCreateGroup: String
 
@@ -171,6 +173,8 @@ object RuStrings : Strings {
     override val chatsInvalidLinkFormat = "Неверный формат ссылки"
     override val chatsInvalidOrExpiredLink = "Подпись неверна или код устарел"
     override val chatsOwnInviteCode = "Это ваш аккаунт"
+    override val chatsSavedMessages = "Избранное"
+    override val chatsYouPrefix = "Вы:"
     override val chatsMyInviteTitle = "Мой инвайт-код"
     override val chatsCreateGroup = "Создать группу"
 
@@ -292,6 +296,8 @@ object EnStrings : Strings {
     override val chatsInvalidLinkFormat = "Invalid link format"
     override val chatsInvalidOrExpiredLink = "Signature invalid or code expired"
     override val chatsOwnInviteCode = "This is your own account"
+    override val chatsSavedMessages = "Saved messages"
+    override val chatsYouPrefix = "You:"
     override val chatsMyInviteTitle = "My invite code"
     override val chatsCreateGroup = "Create group"
 

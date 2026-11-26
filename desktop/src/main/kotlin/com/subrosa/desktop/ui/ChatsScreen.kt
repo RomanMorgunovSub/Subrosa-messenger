@@ -57,8 +57,15 @@ fun ChatsScreen(
     val connected = WebSocketClient.connected.collectAsState().value
     val myId      = WebSocketClient.myFingerprint
 
+    // "Saved messages" is this device's own fingerprint, pinned first. It is
+    // deliberately NOT in ChatStorage.getContacts(): everything else that walks
+    // that list treats an entry as a peer — token refills, decoy cover traffic,
+    // group member pickers — and none of that should ever point at ourselves.
+    // Here it is purely a row, and WebSocketClient.isSelfChat() stops anything
+    // addressed to it from reaching the network.
     val contacts = remember { mutableStateListOf<String>().also {
-        it.addAll(ChatStorage.getContacts())
+        it.add(myId)
+        it.addAll(ChatStorage.getContacts().filter { fp -> !fp.equals(myId, true) })
     }}
 
     val groups = remember { mutableStateListOf<Group>().also {
@@ -76,7 +83,7 @@ fun ChatsScreen(
     // Unread counts — loaded from storage once, then updated reactively
     val unreadCounts = remember {
         mutableStateMapOf<String, Int>().also { map ->
-            ChatStorage.getContacts().forEach { fp ->
+            (listOf(myId) + ChatStorage.getContacts()).distinct().forEach { fp ->
                 // Counted on isSeen (local "has the user looked at this
                 // chat"), NOT isRead (the read receipt, which only lands
                 // after a 30s focus dwell) — see StoredMessage.isSeen.
@@ -223,7 +230,9 @@ fun ChatsScreen(
                         )
                         DropdownMenuItem(
                             text = { Text(s.chatsCreateGroup, color = SubrosaTheme.textPrimary) },
-                            enabled = contacts.isNotEmpty(),
+                            // Saved messages is in `contacts` but is not a
+                            // person to put in a group.
+                            enabled = contacts.any { it != myId },
                             onClick = { showPlusMenu = false; showCreateGroup = true }
                         )
                     }
@@ -234,20 +243,26 @@ fun ChatsScreen(
         HorizontalDivider(color = SubrosaTheme.divider, thickness = 0.5.dp)
 
         // ── Contact / group / channel list ────────────────────────────────────
-        if (contacts.isEmpty() && groups.isEmpty() && channels.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(AppIcons.get("HUMAN_AVATAR_PLACEHOLDER"), contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = SubrosaTheme.textSecondary.copy(alpha = 0.3f))
-                    Spacer(Modifier.height(8.dp))
-                    Text(s.chatsNoContacts, color = SubrosaTheme.textSecondary.copy(0.5f))
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = { showAddDialog = true }) { Text(s.chatsAddContact) }
+        // The "no contacts yet" prompt is a row at the top of the list rather
+        // than a replacement for it: Saved messages is always present, and a
+        // new user has to be able to reach it before adding anyone.
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (contacts.none { it != myId } && groups.isEmpty() && channels.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(AppIcons.get("HUMAN_AVATAR_PLACEHOLDER"), contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = SubrosaTheme.textSecondary.copy(alpha = 0.3f))
+                        Spacer(Modifier.height(8.dp))
+                        Text(s.chatsNoContacts, color = SubrosaTheme.textSecondary.copy(0.5f))
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(onClick = { showAddDialog = true }) { Text(s.chatsAddContact) }
+                    }
                 }
             }
-        } else {
-            LazyColumn(Modifier.fillMaxSize()) {
                 // Channels feature disabled — see plan history to re-enable.
                 // items(channels, key = { "channel_${it.id}" }) { channel ->
                 //     ListItem(
@@ -332,7 +347,9 @@ fun ChatsScreen(
                     HorizontalDivider(thickness = 0.5.dp, color = SubrosaTheme.divider)
                 }
                 items(contacts, key = { it }) { contact ->
-                    val label     = ChatStorage.getContactName(contact)
+                    val isSaved   = contact == myId
+                    val label     = if (isSaved) s.chatsSavedMessages
+                                    else ChatStorage.getContactName(contact)
                     val lastMsg   = ChatStorage.getLastMessage(myId, contact)
                     val unreadCnt = unreadCounts[contact] ?: 0
                     // Direct reactive read (mutableStateMapOf) so a fresh
@@ -373,7 +390,7 @@ fun ChatsScreen(
                         supportingContent = lastMsg?.let { msg ->
                             {
                                 Text(
-                                    text     = if (msg.isOwn) "Вы: ${msg.text}" else msg.text,
+                                    text     = if (msg.isOwn && !isSaved) "${s.chatsYouPrefix} ${msg.text}" else msg.text,
                                     maxLines = 1,
                                     color    = SubrosaTheme.textSecondary,
                                     fontSize = 15.sp
@@ -425,7 +442,7 @@ fun ChatsScreen(
                                     unreadCounts.remove(contact)
                                     onOpenChat(contact)
                                 },
-                                onLongClick = { actionsTarget = ChatActionTarget.Contact(contact) }
+                                onLongClick = { if (!isSaved) actionsTarget = ChatActionTarget.Contact(contact) }
                             )
                             .pointerInput(contact) {
                                 awaitPointerEventScope {
@@ -433,7 +450,7 @@ fun ChatsScreen(
                                         val event = awaitPointerEvent()
                                         if (event.type == PointerEventType.Press &&
                                             event.buttons.isSecondaryPressed) {
-                                            actionsTarget = ChatActionTarget.Contact(contact)
+                                            if (!isSaved) actionsTarget = ChatActionTarget.Contact(contact)
                                         }
                                     }
                                 }
@@ -441,7 +458,6 @@ fun ChatsScreen(
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = SubrosaTheme.divider)
                 }
-            }
         }
     }
 
