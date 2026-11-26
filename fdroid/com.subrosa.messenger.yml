@@ -3,14 +3,13 @@ Categories:
   - Security
 License: AGPL-3.0-only
 AuthorName: MoRoKonst
-SourceCode: https://github.com/MoRoKonst/Subrosa-messenger
-IssueTracker: https://github.com/MoRoKonst/Subrosa-messenger/issues
-Changelog: https://github.com/MoRoKonst/Subrosa-messenger/releases
+SourceCode: https://subrosamessenger.com/code/subrosa/
+Changelog: https://subrosamessenger.com/code/subrosa/tree/docs/CHANGELOG.md
 
 AutoName: Subrosa
 
 RepoType: git
-Repo: https://github.com/MoRoKonst/Subrosa-messenger.git
+Repo: https://subrosamessenger.com/git/subrosa.git
 
 Builds:
   - versionName: 1.1.2
@@ -108,5 +107,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 1.1.4
-CurrentVersionCode: 8
+CurrentVersion: 1.1.5
+CurrentVersionCode: 9

@@ -11,7 +11,7 @@ plugins {
 // per-ABI arithmetic at the bottom of this file. Two copies of this number
 // is how a split APK ends up with a version code that disagrees with the
 // universal one.
-val subrosaVersionCode = 8
+val subrosaVersionCode = 9
 
 // A project path containing non-ASCII characters silently breaks the Gradle
 // test worker on Windows, and the failure looks nothing like its cause: every
@@ -161,7 +161,7 @@ android {
         // 1.1.0 rather than 1.0.1 because dropping Firebase and Play Services
         // changes what the app is, not just how it behaves.
         versionCode = subrosaVersionCode
-        versionName = "1.1.4"
+        versionName = "1.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
