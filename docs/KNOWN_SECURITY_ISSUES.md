@@ -46,7 +46,7 @@ not expected to change), **Open/undecided** (a real gap someone still needs to m
 | KL-31 | `anon_message` payload carried sender/recipient pair in plaintext next to the token | High (metadata leak) | Fixed (2026-08-29 — `sealPacketForRecipient()`; federation by-fingerprint fallback traded away) | — |
 | KL-32 | Server could identify `anon_message` sender via the authenticated connection that submitted it | High (metadata leak, live not just logged) | Mitigated (2026-08-29 — sender cert + de-identified `anon_channel`; recipient side, first-contact, and global network-timing correlation remain out of scope — see SECURITY.md item 32 for exact boundary; server-side signing-key pin is a manual per-deployment step, cert verification not yet enforced) | — |
 | KL-33 | Deleted/compromised contact's outstanding tokens kept routing, and `session_init` did real session/key work before the content-level "still a contact" check ran | Medium | Fixed (2026-08-29 — `unsubscribe_tokens` + local-only `ChatStorage` block list, both wired into `forgetContact()`) | — |
-| KL-34 | Desktop: opening a received video circle or file hands a decrypted copy to the OS default application, which keeps its own record of it | Low–Medium (Desktop only) | Open/by-design | — |
+| KL-34 | Desktop: opening a received **file** hands a decrypted copy to the OS default application, which keeps its own record of it | Low–Medium (Desktop only) | Partly fixed (2026-11-26 — video circles play in-app and no longer leave the process; other attachments still go to the OS) | — |
 | KL-35 | Opening a received location reveals the coordinates to OpenStreetMap from the user's own IP, outside the app's transport (both clients; Android's tile requests also name the app in the User-Agent) | Medium | Open/documented | — |
 
 Full writeups: **currently-open items** in [SECURITY.md § Known Limitations](SECURITY.md#known-limitations),
@@ -446,9 +446,19 @@ thumbnail — not plaintext message content, and it names Subrosa, which is
 itself the problem for a user whose threat model includes someone reading
 their disk.
 
-No fix is claimed. An in-app player for video circles would remove the handoff
-for the common case; it is not written. Images and voice messages are already
-rendered and played inside the app and never reach another program. Users who need this gone
+**Update, 2026-11-26 — video circles no longer leave the process.** They are
+decoded and played inside the application (`ui/VideoCirclePlayer.kt`) by the
+ffmpeg binary already bundled with the build, streaming raw frames over a pipe.
+No external program sees the file, so none of the records above are created for
+a circle, and the decrypted temp file now lives for the length of the playback
+rather than the five-minute attachment TTL. The plaintext still reaches the disk
+while it plays, because ffmpeg needs a seekable input; a hard kill mid-playback
+leaves it, which is KL-10.
+
+What is **not** fixed: every other received file — documents, archives, anything
+that is not an image, a voice message or a video circle — is still handed to the
+OS default application, with all of the residue described above. Images and voice
+messages were always rendered inside the app. Users who need this gone
 today have to open attachments on a machine whose shell and player history
 they control, or not open them at all.
 

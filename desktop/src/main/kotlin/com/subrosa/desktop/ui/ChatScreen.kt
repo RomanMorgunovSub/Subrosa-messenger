@@ -1609,6 +1609,19 @@ private fun VideoCircleRow(messageId: String, videoPath: String?, duration: Int)
     }
     val ringStroke = 3.dp
     val ringGap = 3.dp
+
+    // Played in-app (VideoCirclePlayer.kt). It used to be handed to whatever
+    // the OS registers for .mp4, which is KL-34: the external player keeps its
+    // own record of the file long after our copy is wiped. The decrypted file
+    // now lives only while the player is open.
+    var playing by remember(messageId) { mutableStateOf<java.io.File?>(null) }
+    playing?.let { file ->
+        VideoCirclePlayerDialog(file) {
+            playing = null
+            scope.launch(Dispatchers.IO) { DesktopStorage.secureDelete(file) }
+        }
+    }
+
     Box(
         modifier = Modifier
             .size(150.dp)
@@ -1617,14 +1630,16 @@ private fun VideoCircleRow(messageId: String, videoPath: String?, duration: Int)
                 scope.launch(Dispatchers.IO) {
                     val plain = decryptToBytes(videoPath) ?: return@launch
                     val tmp = java.io.File.createTempFile("Subrosa_vc_", ".mp4")
-                    runCatching {
+                    val ok = runCatching {
                         tmp.writeBytes(plain)
                         SecureMemory.wipe(plain)
+                        // ffmpeg needs a seekable input, so the plaintext does
+                        // reach the disk for the length of the playback. The
+                        // hook is the hard-kill fallback; KL-10 covers it.
                         Runtime.getRuntime().addShutdownHook(Thread { DesktopStorage.secureDelete(tmp) })
-                        Desktop.getDesktop().open(tmp)
-                    }
-                    kotlinx.coroutines.delay(ATTACHMENT_TEMP_FILE_TTL_MS)
-                    DesktopStorage.secureDelete(tmp)
+                    }.isSuccess
+                    if (ok) withContext(Dispatchers.Main) { playing = tmp }
+                    else DesktopStorage.secureDelete(tmp)
                 }
             },
         contentAlignment = Alignment.Center
