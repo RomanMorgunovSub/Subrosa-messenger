@@ -159,86 +159,21 @@ fun ChatsScreen(
     Column(Modifier.fillMaxSize()) {
 
         // ── Top bar ───────────────────────────────────────────────────────────
-        Surface(color = SubrosaTheme.topBar, shadowElevation = 2.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text     = "Subrosa",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color    = SubrosaTheme.accent,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(
-                            color = if (connected) Color(0xFF4CAF50)
-                                    else SubrosaTheme.textSecondary.copy(alpha = 0.35f),
-                            shape = CircleShape
-                        )
-                )
-                Spacer(Modifier.width(6.dp))
-                TextButton(
-                    onClick = { showMyInvite = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Text(s.chatsMyId, fontSize = 15.sp, color = SubrosaTheme.textSecondary)
-                }
-                IconButton(onClick = onOpenProfile) {
-                    Icon(AppIcons.get("HUMAN_AVATAR_PLACEHOLDER"), contentDescription = s.chatsProfile,
-                        tint = SubrosaTheme.accent)
-                }
-                // Channels feature disabled — see plan history to re-enable.
-                // Box {
-                //     IconButton(onClick = { showChannelMenu = true }) {
-                //         Text("📢", fontSize = 20.sp)
-                //     }
-                //     DropdownMenu(
-                //         expanded = showChannelMenu,
-                //         onDismissRequest = { showChannelMenu = false },
-                //         containerColor = SubrosaTheme.card
-                //     ) {
-                //         DropdownMenuItem(
-                //             text = { Text("Подписаться на канал", color = SubrosaTheme.textPrimary) },
-                //             onClick = { showChannelMenu = false; showSubscribeDialog = true }
-                //         )
-                //         DropdownMenuItem(
-                //             text = { Text("Создать канал", color = SubrosaTheme.textPrimary) },
-                //             onClick = { showChannelMenu = false; showCreateChannel = true }
-                //         )
-                //     }
-                // }
-                // Single "+" merges add-contact and create-group into one
-                // menu — mirrors Android's ChatsScreen showGroupOptions
-                // dialog exactly (was two separate top-bar buttons before).
-                Box {
-                    IconButton(onClick = { showPlusMenu = true }) {
-                        Icon(AppIcons.get("PLUS"), contentDescription = s.chatsAddContact,
-                            tint = SubrosaTheme.accent)
-                    }
-                    DropdownMenu(
-                        expanded = showPlusMenu,
-                        onDismissRequest = { showPlusMenu = false },
-                        containerColor = SubrosaTheme.card
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(s.chatsAddContact, color = SubrosaTheme.textPrimary) },
-                            onClick = { showPlusMenu = false; showAddDialog = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(s.chatsCreateGroup, color = SubrosaTheme.textPrimary) },
-                            // Saved messages is in `contacts` but is not a
-                            // person to put in a group.
-                            enabled = contacts.any { it != myId },
-                            onClick = { showPlusMenu = false; showCreateGroup = true }
-                        )
-                    }
-                }
-            }
-        }
+        // Shared with the duress-mode decoy (ChatsChrome.kt) so the two screens
+        // cannot drift apart again.
+        ChatsTopBar(
+            connected          = connected,
+            myIdLabel          = s.chatsMyId,
+            profileLabel       = s.chatsProfile,
+            addContactLabel    = s.chatsAddContact,
+            createGroupLabel   = s.chatsCreateGroup,
+            // Saved messages is in `contacts` but is not a person to put in a group.
+            createGroupEnabled = contacts.any { it != myId },
+            onMyId             = { showMyInvite = true },
+            onOpenProfile      = onOpenProfile,
+            onAddContact       = { showAddDialog = true },
+            onCreateGroup      = { showCreateGroup = true }
+        )
 
         HorizontalDivider(color = SubrosaTheme.divider, thickness = 0.5.dp)
 
@@ -358,103 +293,25 @@ fun ChatsScreen(
                     // in-memory cache from disk once per contact.
                     LaunchedEffect(contact) { AvatarStore.loadIfMissing(contact) }
                     val avatarBmp = AvatarStore.avatars[contact]
+                    val isMuted = remember(contact, muteVersion) {
+                        UserStorage.getContactMuteUntil(contact) > System.currentTimeMillis()
+                    }
 
-                    ListItem(
-                        leadingContent = {
-                            if (avatarBmp != null) {
-                                Image(
-                                    bitmap = avatarBmp,
-                                    contentDescription = label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                                        .background(avatarColor(label)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
+                    ChatListRow(
+                        label       = label,
+                        avatar      = avatarBmp,
+                        lastMessage = lastMsg?.let {
+                            if (it.isOwn && !isSaved) "${s.chatsYouPrefix} ${it.text}" else it.text
                         },
-                        headlineContent = {
-                            Text(label, color = SubrosaTheme.textPrimary,
-                                fontWeight = FontWeight.Medium, fontFamily = NotoSerifJP)
+                        timeText    = lastMsg?.let { formatChatTime(it.timestamp) },
+                        unreadCount = unreadCnt,
+                        isMuted     = isMuted,
+                        onClick     = {
+                            unreadCounts.remove(contact)
+                            onOpenChat(contact)
                         },
-                        supportingContent = lastMsg?.let { msg ->
-                            {
-                                Text(
-                                    text     = if (msg.isOwn && !isSaved) "${s.chatsYouPrefix} ${msg.text}" else msg.text,
-                                    maxLines = 1,
-                                    color    = SubrosaTheme.textSecondary,
-                                    fontSize = 15.sp
-                                )
-                            }
-                        },
-                        trailingContent = {
-                            Column(horizontalAlignment = Alignment.End) {
-                                val isMuted = remember(contact, muteVersion) {
-                                    UserStorage.getContactMuteUntil(contact) > System.currentTimeMillis()
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (isMuted) {
-                                        Icon(AppIcons.get("BELL_SLASH"), contentDescription = null,
-                                            modifier = Modifier.size(14.dp).padding(end = 4.dp),
-                                            tint = SubrosaTheme.textSecondary)
-                                    }
-                                    lastMsg?.let {
-                                        Text(
-                                            text     = formatChatTime(it.timestamp),
-                                            fontSize = 13.sp,
-                                            color    = if (unreadCnt > 0) SubrosaTheme.accent
-                                                       else SubrosaTheme.textSecondary
-                                        )
-                                    }
-                                }
-                                if (unreadCnt > 0) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .background(SubrosaTheme.accent, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text       = if (unreadCnt > 99) "99+" else "$unreadCnt",
-                                            fontSize = 12.sp,
-                                            color      = Color.White,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier
-                            .combinedClickable(
-                                onClick     = {
-                                    unreadCounts.remove(contact)
-                                    onOpenChat(contact)
-                                },
-                                onLongClick = { if (!isSaved) actionsTarget = ChatActionTarget.Contact(contact) }
-                            )
-                            .pointerInput(contact) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        if (event.type == PointerEventType.Press &&
-                                            event.buttons.isSecondaryPressed) {
-                                            if (!isSaved) actionsTarget = ChatActionTarget.Contact(contact)
-                                        }
-                                    }
-                                }
-                            }
+                        onContextMenu = if (isSaved) null
+                                        else ({ actionsTarget = ChatActionTarget.Contact(contact) })
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = SubrosaTheme.divider)
                 }

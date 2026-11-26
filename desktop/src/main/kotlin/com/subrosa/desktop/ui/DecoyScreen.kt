@@ -216,101 +216,54 @@ private fun DecoyListScreen(
     chats: List<ChatTemplate>,
     onOpenChat: (ChatTemplate) -> Unit
 ) {
-    val myDisplayName = remember { UserStorage.getUsername().ifBlank { "Me" } }
-    val myAvatarColor = remember(myDisplayName) { decoyAvatarColor(myDisplayName) }
+    val s = LocalStrings.current
     val bgGradient = Brush.verticalGradient(listOf(SubrosaTheme.gradientStart, SubrosaTheme.gradientEnd))
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = SubrosaTheme.topBar, shadowElevation = 2.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Subrosa",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SubrosaTheme.accent,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(
-                    modifier = Modifier.size(34.dp).background(myAvatarColor, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = myDisplayName.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
-        }
+        // The real screen's own top bar and rows (ChatsChrome.kt), not a
+        // look-alike: a decoy that differs from the app it imitates is worse
+        // than no decoy, and these two had drifted apart — reported live
+        // 2026-11-23. The actions are inert here; there is nothing behind them
+        // after the wipe.
+        ChatsTopBar(
+            connected          = true,
+            myIdLabel          = s.chatsMyId,
+            profileLabel       = s.chatsProfile,
+            addContactLabel    = s.chatsAddContact,
+            createGroupLabel   = s.chatsCreateGroup,
+            createGroupEnabled = true,
+            onMyId             = {},
+            onOpenProfile      = {},
+            onAddContact       = {},
+            onCreateGroup      = {}
+        )
+        HorizontalDivider(color = SubrosaTheme.divider, thickness = 0.5.dp)
+
         Box(Modifier.fillMaxSize().background(bgGradient)) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
-            ) {
+            LazyColumn(Modifier.fillMaxSize()) {
                 items(chats) { chat ->
-                    val avatarColor = decoyAvatarColor(chat.name)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenChat(chat) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.size(52.dp).background(avatarColor, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = chat.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = chat.name,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SubrosaTheme.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = chat.messages.lastOrNull()?.text ?: "",
-                                fontSize = 16.sp,
-                                color = SubrosaTheme.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = chat.messages.lastOrNull()?.time ?: "",
-                            fontSize = 13.sp,
-                            color = SubrosaTheme.textSecondary
-                        )
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 82.dp),
-                        color = SubrosaTheme.divider,
-                        thickness = 0.5.dp
+                    ChatListRow(
+                        label       = chat.name,
+                        avatar      = null,
+                        lastMessage = chat.messages.lastOrNull()?.let {
+                            if (it.fromMe) "${s.chatsYouPrefix} ${it.text}" else it.text
+                        },
+                        timeText    = chat.messages.lastOrNull()?.time,
+                        unreadCount = 0,
+                        isMuted     = false,
+                        onClick     = { onOpenChat(chat) }
                     )
+                    HorizontalDivider(thickness = 0.5.dp, color = SubrosaTheme.divider)
                 }
             }
         }
     }
 }
 
+
 @Composable
 private fun DecoyChatScreen(chat: ChatTemplate, onBack: () -> Unit) {
     val bgGradient = Brush.verticalGradient(listOf(SubrosaTheme.gradientStart, SubrosaTheme.gradientEnd))
-    val avatarColor = decoyAvatarColor(chat.name)
 
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -326,24 +279,33 @@ private fun DecoyChatScreen(chat: ChatTemplate, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Laid out exactly like the real chat header (ChatScreen.kt):
+                // back arrow, then the name alone — no avatar circle, no
+                // "online" line, both of which the real screen does not have —
+                // then the two call buttons. A decoy that is one glance away
+                // from being recognised is not a decoy.
                 IconButton(onClick = onBack) {
                     Icon(AppIcons.get("BACK_ARROW"), contentDescription = null, tint = SubrosaTheme.textPrimary)
                 }
-                Box(
-                    modifier = Modifier.size(40.dp).background(avatarColor, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = chat.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
+                Column(Modifier.weight(1f)) {
+                    Text(chat.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                        color = SubrosaTheme.textPrimary, fontFamily = NotoSerifJP)
+                }
+                IconButton(onClick = {}) {
+                    Icon(
+                        AppIcons.get("SOUND_CALL"),
+                        contentDescription = null,
+                        tint = SubrosaTheme.textPrimary,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(chat.name, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = SubrosaTheme.textPrimary)
-                    Text("online", fontSize = 14.sp, color = SubrosaTheme.accent)
+                IconButton(onClick = {}) {
+                    Icon(
+                        AppIcons.get("VIDEO_CALL"),
+                        contentDescription = null,
+                        tint = SubrosaTheme.textPrimary,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
             }
         }
@@ -354,16 +316,14 @@ private fun DecoyChatScreen(chat: ChatTemplate, onBack: () -> Unit) {
         ) {
             items(allMessages) { msg ->
                 Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    // Same bubble as the real chat (ChatScreen.kt): the
+                    // theme's medium shape and a 520dp cap, not a hand-rolled
+                    // 18/4 corner set capped at 280dp.
                     Surface(
                         modifier = Modifier
                             .align(if (msg.fromMe) Alignment.CenterEnd else Alignment.CenterStart)
-                            .widthIn(max = 280.dp),
-                        shape = RoundedCornerShape(
-                            topStart = if (msg.fromMe) 18.dp else 4.dp,
-                            topEnd   = if (msg.fromMe) 4.dp  else 18.dp,
-                            bottomStart = 18.dp,
-                            bottomEnd   = 18.dp
-                        ),
+                            .widthIn(max = 520.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = if (msg.fromMe) SubrosaTheme.bubbleOwn else SubrosaTheme.bubbleOther
                     ) {
                         Row(
@@ -373,8 +333,7 @@ private fun DecoyChatScreen(chat: ChatTemplate, onBack: () -> Unit) {
                             Text(
                                 msg.text,
                                 color = SubrosaTheme.textPrimary,
-                                fontSize = 17.sp,
-                                lineHeight = 18.sp,
+                                fontSize = 16.sp,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (msg.fromMe) {
