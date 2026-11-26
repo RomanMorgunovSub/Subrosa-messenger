@@ -215,6 +215,54 @@ The regression: `storedToMessage()` did not pass `timestamp`, so the default
 
 Status: **not performed** as part of this checklist run (no device attached).
 
+## Run record — 2026-11-26, v1.1.5 (Android versionCode 9, desktop 1.0.4)
+
+Published to <https://subrosamessenger.com/>. Everything below was done on the
+maintainer's Windows machine; the GitHub account is suspended, so no CI ran and
+no GitHub release exists for this version.
+
+| Step | Result |
+|---|---|
+| 1. Clean F-Droid-conditions build | **Not run.** The recipe entry for 1.1.5 is pinned to the tag; F-Droid's own builder is the next thing to exercise it. |
+| 2. No leaked log strings | **Pass.** Release APK: `ОТПРАВЛЕНО` 0, `ПОЛУЧЕНО` 0, `соответствует отпечатку (получено` 0, across 3 dex files. Control on `app-foss-debug.apk`: 3, 3 — so the search can see them. |
+| 3. Version numbers agree | **Pass.** `versionCode = 9` / `versionName = "1.1.5"`; the APK's own `output-metadata.json` says 9 / 1.1.5; the recipe says `versionName: 1.1.5`, `versionCode: 9`, `CurrentVersionCode: 9`, `commit: 6972e4dd264f30134c92ee9f7606af8b31407b87` = `git rev-list -n 1 v1.1.5`. |
+| 4. foss carries no Google code | **Pass.** `com/google/firebase` 0, `com/google/android/gms` 0. The gms variant was not built for this release and is not published. |
+| 5. Desktop installers | **Pass.** `packageDistributionForCurrentOS`, BUILD SUCCESSFUL in 46 s: `Subrosa-1.0.4.exe` 160 737 280 B and `Subrosa-1.0.4.msi` 160 121 288 B. Half the size of 1.0.2 because only the building OS's ffmpeg is bundled. Linux/macOS not built. |
+| 5a. Per-ABI APKs | Not built; the website and F-Droid both take the universal APK. |
+| 6. Checksums before upload | Computed locally, then re-computed on the server after upload and compared — identical for all four artifacts. |
+| 7. Manual device check (S13-1) | **Not performed** — no device attached. |
+
+Signing: `apksigner verify --print-certs` gives signer SHA-256
+`21f0e8f3b8f587dfea8fad0a6a65843f5c930a741847bfbf6e5bd62e89c08deb`, the same
+certificate as the published 1.1.4 APK, so 1.1.4 upgrades in place rather than
+asking for an uninstall. The build needed
+`-PsubrosaAllowUnpinnedRelease=true`: nothing sets `SUBROSA_CERT_PINS`, so
+every release so far has shipped without certificate pinning. That is a real
+gap, not a formality — it is listed here rather than buried in a build log.
+
+Published artifacts, checksums as served:
+
+```
+96eb64f1920ed3c0331bf5a32706540a72770f651b60906f826bb3e18c901cf2  subrosa.apk / subrosa-1.1.5.apk
+3be3e339b4068f1a0229d02b493338606c3ae673785a6e7860e080d81bcc22e4  Subrosa-1.0.4.exe
+c00bd0d689e91fb7af8a8e374edd5776a9373c54cc4bd6e8037773acc770e547  Subrosa-1.0.4.msi
+cbbf75b048e51591667c7aa8ca0da68be3169f4800032e84618db89bb0480bcd  subrosa-src-1.1.5.tar.gz
+```
+
+Post-publication verification, done the way a visitor would rather than by
+trusting the upload: each file was downloaded back through Cloudflare and
+hashed. The installer and the APK both matched, including `/subrosa.apk` with
+no query string — the `max-age=300` rule added on 2026-11-20 did its job, and
+the four-hour stale window that once served the previous APK under the new
+hash did not reappear. Every checksum published before this release is
+unchanged; `SHA256SUMS` is regenerated on the server from the files themselves
+rather than hand-edited.
+
+`subrosa.apk` necessarily changes hash on every release because the name is
+stable. The identical bytes are therefore also published as
+`subrosa-1.1.5.apk`, a name whose checksum will never change, for anyone who
+wants to cite one.
+
 ## What is not solved, and the customer must be told
 
 - **The Windows installer is not code-signed.** Without a code-signing
