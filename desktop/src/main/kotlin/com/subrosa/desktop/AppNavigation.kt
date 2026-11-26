@@ -193,6 +193,12 @@ fun AppNavigation() {
                     // step, so quitting mid-setup used to let a later login
                     // skip straight to chats with TOTP still disabled.
                     onLoggedIn = {
+                        // The decoy timeline is laid out backwards from this
+                        // moment, so it must advance on every *normal* login
+                        // and stay frozen while the decoy is on screen.
+                        // Without it the fake inbox keeps ageing until its
+                        // newest message is weeks old, which is a tell.
+                        UserStorage.refreshDecoyAnchor()
                         screen = if (!TotpManager.isEnabled()) "totp_setup_required" else "chats"
                     },
                     onRegister = { screen = "register" },

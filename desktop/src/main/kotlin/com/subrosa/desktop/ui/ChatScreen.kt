@@ -1930,7 +1930,7 @@ private fun doSend(
     onDone()
 }
 
-private fun formatTime(ts: Long): String {
+internal fun formatTime(ts: Long): String {
     val cal     = Calendar.getInstance()
     val today   = cal.get(Calendar.DAY_OF_YEAR)
     cal.timeInMillis = ts

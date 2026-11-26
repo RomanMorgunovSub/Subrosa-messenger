@@ -788,7 +788,7 @@ private fun AddContactDialog(
 
 // ── Time formatting ────────────────────────────────────────────────────────────
 
-private fun formatChatTime(ts: Long): String {
+internal fun formatChatTime(ts: Long): String {
     val now    = Calendar.getInstance()
     val msgCal = Calendar.getInstance().also { it.timeInMillis = ts }
     val sameYear = now.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR)

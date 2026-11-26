@@ -78,7 +78,7 @@ object UserStorage {
     }
 
     // ─── Decoy Mode ──────────────────────────────────────────────────────────
-    // Mirrors Android's isDecoyMode/getOrCreateDecoySelection. Once a panic
+    // Mirrors Android's isDecoyMode. Once a panic
     // wipe has happened (EmergencyWipe.wipeForDecoyKeepAlive), decoy_mode
     // stays true forever on this device — logging in again, even with the
     // real original password (its hash is deliberately preserved across the
@@ -87,24 +87,60 @@ object UserStorage {
     fun isDecoyMode(): Boolean = DesktopStorage.getBoolean("decoy_mode", false)
     fun setDecoyMode(enabled: Boolean) = DesktopStorage.putBoolean("decoy_mode", enabled)
 
-    /** Picks [count] stable (persisted) indices out of a [poolSize]-sized
-     *  pool of fake chat templates, so the same decoy contact list shows up
-     *  every time this device enters decoy mode rather than re-randomizing
-     *  on every launch. */
-    fun getOrCreateDecoySelection(poolSize: Int, count: Int = 6): List<Int> {
-        return try {
-            val saved = DesktopStorage.get("decoy_selection")
-            if (!saved.isNullOrBlank()) {
-                val indices = saved.split(",").mapNotNull { it.trim().toIntOrNull() }
-                    .filter { it in 0 until poolSize }
-                if (indices.size == count) return indices
-            }
-            val indices = (0 until poolSize).toList().shuffled().take(count)
-            DesktopStorage.put("decoy_selection", indices.joinToString(","))
-            indices
-        } catch (_: Exception) {
-            (0 until minOf(count, poolSize)).toList()
+    // ─── Decoy dataset (see DecoyData.kt) ────────────────────────────────────
+    //
+    // Mirrors Android's profile_variant_* keys. The seed is the only thing
+    // persisted; the inbox itself is generated from it and never written to
+    // disk, so an offline copy of the data directory holds no fake
+    // conversations at all.
+    //
+    // Residual leak, stated plainly: on Android the seed sits in
+    // Keystore-backed storage; here it sits in DesktopStorage with everything
+    // else. Anyone who can read the data directory can read the seed and,
+    // the generator being source-available, replay it to show the dataset is
+    // synthetic. This defeats someone holding the machine and scrolling it.
+    // It does not defeat forensics on a live, unlocked machine.
+
+    fun getOrCreateDecoySeed(): ByteArray {
+        DesktopStorage.get("profile_variant_seed")?.let {
+            try { return java.util.Base64.getDecoder().decode(it) } catch (_: Exception) {}
         }
+        val seed = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        DesktopStorage.put("profile_variant_seed", java.util.Base64.getEncoder().encodeToString(seed))
+        return seed
+    }
+
+    /** "Now" that the generated timeline is laid out backwards from. Refreshed
+     *  on every normal (non-duress) launch and frozen while the decoy is on
+     *  screen, so the fake history looks current as of the last legitimate
+     *  use and does not visibly re-age under someone's eyes. */
+    fun getDecoyAnchor(): Long {
+        val stored = DesktopStorage.get("profile_variant_anchor")?.toLongOrNull() ?: 0L
+        if (stored > 0L) return stored
+        val now = System.currentTimeMillis()
+        DesktopStorage.put("profile_variant_anchor", now.toString())
+        return now
+    }
+
+    fun refreshDecoyAnchor() {
+        DesktopStorage.put("profile_variant_anchor", System.currentTimeMillis().toString())
+    }
+
+    /** Messages typed into the decoy by whoever is holding the machine, kept
+     *  so a "sent" line survives a restart instead of vanishing. */
+    fun getDecoySentJson(): String = DesktopStorage.get("profile_variant_sent") ?: "{}"
+
+    fun setDecoySentJson(json: String) = DesktopStorage.put("profile_variant_sent", json)
+
+    /** Threads "deleted" from inside the decoy, by generated thread id.
+     *  Ids are hex, so a comma is a safe separator. */
+    fun getDecoyDeleted(): Set<String> =
+        (DesktopStorage.get("profile_variant_hidden") ?: "")
+            .split(",").filter { it.isNotBlank() }.toSet()
+
+    fun addDecoyDeleted(threadId: String) {
+        DesktopStorage.put("profile_variant_hidden",
+            (getDecoyDeleted() + threadId).joinToString(","))
     }
 
     // ─── Registration / Login ────────────────────────────────────────────────
