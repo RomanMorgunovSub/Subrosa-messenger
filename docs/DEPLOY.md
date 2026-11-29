@@ -393,6 +393,71 @@ the backup in place as `messages.db`, start the server.
 
 ---
 
+## The call relay (STUN + TURN)
+
+One command, on the same host:
+
+```bash
+bash deploy/setup-turn.sh
+cd /opt/subrosa/deploy && docker compose up -d --force-recreate subrosa-server
+```
+
+The second line is not optional: `docker compose` reads `.env` when it creates
+a container, so the server keeps running without the credential the script just
+wrote until it is recreated. And without the credential in its environment the
+server never sends its `turn_config` frame, which is the only way a client ever
+learns the relay exists.
+
+**Why a relay is not optional for the shipped feature.** The clients' "hide my
+IP during calls" toggle sets `iceTransportPolicy = RELAY` and fails closed: with
+no relay it refuses the call outright rather than quietly placing a direct one.
+So a host without coturn does not degrade the feature, it removes it — while the
+in-app guide still describes it. That exact state shipped for ten days in
+November 2026 (`KNOWN_SECURITY_ISSUES.md`, KL-36).
+
+**The endpoint is fixed, not configurable.** Every client compiles in
+`turn.subrosamessenger.com:4433` (`NetworkConfig.TURN_URLS`), and the same port
+serves STUN, because coturn binds UDP and TCP on its single listening port. A
+replacement host therefore needs that DNS name pointed at it and that port open
+— UDP and TCP — plus the relay media range `49200-49400/udp`. There is no
+server-side setting that moves it.
+
+**It cannot sit behind Cloudflare.** Cloudflare proxies HTTP(S), not STUN or
+TURN, so `turn.subrosamessenger.com` is a grey-clouded A record straight to the
+origin. Two consequences worth stating plainly: the origin address is published
+by that record, and the origin sees a client's real address at call setup, where
+the WebSocket path never shows it one (`X-Real-IP` is stripped — KL-30). coturn
+is configured with `log-file=/dev/null` so nothing is written down, which is a
+choice this deployment makes, not a property of the protocol.
+
+**Verify it, from somewhere else.** Running a check on the host proves only that
+the daemon is up; it says nothing about the firewall. From another machine:
+
+```bash
+python3 deploy/probe-turn.py        # STUN over UDP, then an authenticated TURN allocation
+```
+
+It needs `SUBROSA_TURN_USER` / `SUBROSA_TURN_PASS` in its environment for the
+second half, and prints no secrets. A full data round trip needs coturn's own
+client, which can be run from the host itself since it exercises the relay
+rather than the firewall:
+
+```bash
+turnutils_uclient -u "$TURN_USER" -w "$TURN_PASS" -p 4433 -n 4 -y <public-ip>
+```
+
+Equal `tot_send_msgs` and `tot_recv_msgs` with 0 lost packets means the relay
+forwards traffic. Anything else means it does not, whatever `systemctl` says.
+
+**What the relay does not give you.** One long-term credential is shared by
+every account, because the server hands the same pair to everyone over the
+authenticated WebSocket — so any account can relay arbitrary traffic through the
+host, and `user-quota` / `total-quota` / `max-bps` are what cap that, not
+secrecy. There is no TLS listener (`turns:`), since the name has no certificate
+of its own. And a relay sees both peers' real addresses by construction: the
+toggle hides a caller's IP from the person they are calling, not from the
+operator of this host.
+
 ## Replacing the server instead of backing it up
 
 This project's own deployment runs **without database backups on purpose**, and

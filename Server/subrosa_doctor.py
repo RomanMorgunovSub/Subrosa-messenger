@@ -635,14 +635,32 @@ def check_secrets_permissions():
 
 
 def check_turn():
-    turn_vars = ["TURN_SERVER", "TURN_USERNAME", "TURN_PASSWORD", "TURN_SECRET"]
-    present = [v for v in turn_vars if os.environ.get(v, "").strip()]
-    if not present:
-        report("INFO", "no TURN_* environment variables set",
-               "1:1 calls will rely on STUN/direct P2P only — may fail behind symmetric NAT")
+    # TURN_USER / TURN_PASS are the names server.py reads before it sends its
+    # turn_config frame. The other spellings are checked only to catch the
+    # configuration that LOOKS right and does nothing: .env.example documented
+    # TURN_SERVER / TURN_USERNAME / TURN_PASSWORD for a long time, and this
+    # check listed those same unread names, so a correctly configured relay
+    # was reported as "no TURN variables set" while a useless one passed.
+    used = ["TURN_USER", "TURN_PASS"]
+    ignored = ["TURN_SERVER", "TURN_USERNAME", "TURN_PASSWORD", "TURN_SECRET"]
+    present = [v for v in used if os.environ.get(v, "").strip()]
+    stray = [v for v in ignored if os.environ.get(v, "").strip()]
+    if len(present) == 2:
+        report("PASS", "TURN credentials set (TURN_USER, TURN_PASS)",
+               "can't verify from here that the relay itself answers on "
+               "turn.subrosamessenger.com:4433")
+    elif present:
+        report("WARN", f"TURN half-configured: only {present[0]} is set",
+               "server.py sends turn_config only when BOTH are set, so relayed "
+               "calls stay unavailable")
+    elif stray:
+        report("WARN", f"TURN variables set that nothing reads: {', '.join(stray)}",
+               "server.py reads TURN_USER and TURN_PASS — rename, or the relay "
+               "is configured and still unused")
     else:
-        report("INFO", f"TURN env vars present: {', '.join(present)}",
-               "can't verify the TURN server itself is reachable from here")
+        report("INFO", "no TURN credentials set",
+               "calls fall back to direct/STUN only, and 'hide my IP during "
+               "calls' refuses to start a call at all")
 
 
 def check_ip_forwarding_invariant():

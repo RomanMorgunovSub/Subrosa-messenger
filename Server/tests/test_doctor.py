@@ -80,10 +80,43 @@ CANARIES = {
     "DB_ENCRYPTION_KEY_HEX": "c0ffee" * 10 + "abcd",          # 64 hex chars
     "TOTP_SECRET_ENCRYPTION_KEY": "CANARY-TOTP-KEY-do-not-print",
     "FEDERATION_SECRET": "CANARY-FEDERATION-do-not-print",
-    "TURN_PASSWORD": "CANARY-TURN-PASS-do-not-print",
+    # TURN_PASS is the name server.py (and now the doctor) actually reads.
+    # TURN_PASSWORD is the name .env.example documented for a long time while
+    # nothing read it; both are planted so neither spelling can leak.
+    "TURN_PASS": "CANARY-TURN-PASS-do-not-print",
+    "TURN_PASSWORD": "CANARY-TURN-PASSWORD-do-not-print",
     "TURN_SECRET": "CANARY-TURN-SECRET-do-not-print",
     "GOOGLE_APPLICATION_CREDENTIALS": os.path.join(os.sep, "nonexistent", "sa.json"),
 }
+
+
+def _doctor_output(tmp_path, extra_env):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("TURN_")}
+    env.update(extra_env)
+    p = subprocess.run([sys.executable, os.path.join(SERVER_DIR, "subrosa_doctor.py")],
+                       cwd=tmp_path, env=env, capture_output=True, timeout=60)
+    return (p.stdout + p.stderr).decode("utf-8", "replace")
+
+
+def test_turn_check_reads_the_names_the_server_reads(tmp_path):
+    """server.py sends its turn_config frame only when TURN_USER and TURN_PASS
+    are both in its environment. The doctor used to look for TURN_SERVER /
+    TURN_USERNAME / TURN_PASSWORD instead -- names no code has ever read -- so
+    it called a correctly configured relay "no TURN variables set" and passed a
+    useless one. That is the whole defect this pins down."""
+    out = _doctor_output(tmp_path, {"TURN_USER": "subrosa", "TURN_PASS": "x" * 20})
+    assert "TURN credentials set" in out
+
+    # The configuration that looks right and does nothing must be called out,
+    # not silently accepted.
+    out = _doctor_output(tmp_path, {"TURN_USERNAME": "subrosa",
+                                    "TURN_PASSWORD": "x" * 20})
+    assert "nothing reads" in out
+
+    # Half-configured is its own failure: the frame is never sent.
+    out = _doctor_output(tmp_path, {"TURN_USER": "subrosa"})
+    assert "half-configured" in out
 
 
 def test_output_never_contains_secret_values(tmp_path):
@@ -93,7 +126,8 @@ def test_output_never_contains_secret_values(tmp_path):
     db = tmp_path / "messages.db"
     db.write_bytes(b"SQLite format 3\x00" + b"CANARY-MESSAGE-BODY-do-not-print" * 4)
     env = {k: v for k, v in os.environ.items() if k not in CANARIES}
-    env.update({k: v for k, v in CANARIES.items() if k in ("DB_ENCRYPTION_KEY_HEX", "TURN_PASSWORD")})
+    env.update({k: v for k, v in CANARIES.items()
+                if k in ("DB_ENCRYPTION_KEY_HEX", "TURN_PASS", "TURN_PASSWORD")})
     env["DB_PATH"] = str(db)
     (tmp_path / ".env").write_text(
         "FEDERATION_SECRET=%s\nTOTP_SECRET_ENCRYPTION_KEY=%s\nTURN_SECRET=%s\n"

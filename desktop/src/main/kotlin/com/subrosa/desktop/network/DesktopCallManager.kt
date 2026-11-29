@@ -193,7 +193,7 @@ object DesktopCallManager {
         if (!hideIp) add(RTCIceServer().apply { urls = listOf(NetworkConfig.STUN_URL) })
         if (NetworkConfig.TurnCredentials.isAvailable()) {
             add(RTCIceServer().apply {
-                urls = listOf(NetworkConfig.TURN_URL)
+                urls = NetworkConfig.TURN_URLS
                 username = NetworkConfig.TurnCredentials.username
                 password = NetworkConfig.TurnCredentials.password
             })

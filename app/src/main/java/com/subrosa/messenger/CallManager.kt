@@ -18,7 +18,7 @@ object CallManager {
     private const val TAG = "CallManager"
 
     private val STUN_URL  get() = NetworkConfig.STUN_URL
-    private val TURN_URL  get() = NetworkConfig.TURN_URL
+    private val TURN_URLS get() = NetworkConfig.TURN_URLS
     private val TURN_USER get() = NetworkConfig.TurnCredentials.username
     private val TURN_PASS get() = NetworkConfig.TurnCredentials.password
 
@@ -347,7 +347,7 @@ object CallManager {
 
             if (NetworkConfig.TurnCredentials.isAvailable()) {
                 add(
-                    PeerConnection.IceServer.builder(TURN_URL)
+                    PeerConnection.IceServer.builder(TURN_URLS)
                         .setUsername(TURN_USER).setPassword(TURN_PASS).createIceServer()
                 )
                 Log.d(TAG, if (hideIp) "ICE: TURN only (hide IP during calls)" else "ICE: STUN + TURN")

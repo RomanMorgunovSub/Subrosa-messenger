@@ -6088,8 +6088,34 @@ object NetworkConfig {
     // Android would have hit too if its real CERT_PIN weren't empty.
     const val CERT_PIN = ""
 
-    const val STUN_URL = "stun:stun.l.google.com:19302"
-    const val TURN_URL = "turn:turn.subrosamessenger.com:4433?transport=tcp"
+    /** The project's own coturn, not stun.l.google.com, which every call
+     *  queried until 2026-11-29: Google learned the public IP of every
+     *  caller, and it did so in the DEFAULT state, with "hide my IP during
+     *  calls" off — exactly the disclosure that toggle exists to prevent.
+     *  coturn binds UDP and TCP on its single listening port, so STUN is
+     *  served by the same endpoint as TURN and costs no extra port.
+     *
+     *  What this moves rather than removes: the project's own server now
+     *  sees the caller's address at call setup, where it previously never
+     *  saw a client address at all (client WebSocket traffic arrives via
+     *  Cloudflare and nginx strips X-Real-IP — KL-30). STUN and TURN cannot
+     *  go through Cloudflare, so turn.subrosamessenger.com is a direct A
+     *  record to the origin. coturn runs with log-file=/dev/null, so the
+     *  address is seen and not recorded — but "not recorded" is a promise
+     *  about this operator's configuration, not a property of the protocol. */
+    const val STUN_URL = "stun:turn.subrosamessenger.com:4433"
+
+    /** UDP first, TCP second, one credential for both.
+     *
+     *  UDP is what makes a relayed video call watchable; relaying video over
+     *  TCP was the only option before and it is a poor one. The TCP entry
+     *  stays as the fallback that survives a network blocking outbound UDP,
+     *  and because it is the only URL every client released before this
+     *  change knows. */
+    val TURN_URLS = listOf(
+        "turn:turn.subrosamessenger.com:4433",
+        "turn:turn.subrosamessenger.com:4433?transport=tcp"
+    )
 
     object TurnCredentials {
         var username: String? = null
