@@ -2,13 +2,33 @@ package com.subrosa.messenger
 
 object NetworkConfig {
 
-    const val SERVER_HOSTNAME = "api.subrosamessenger.com"
+    /** The un-proxied name, not api.subrosamessenger.com, and the difference
+     *  is the whole reason pinning can exist at all.
+     *
+     *  api.subrosamessenger.com is proxied by Cloudflare, which terminates
+     *  the client TLS and presents its OWN certificate — measured 2026-11-29:
+     *  CN=subrosamessenger.com issued by Google Trust Services, rotated on
+     *  Cloudflare's schedule without notice. A pin on that is a scheduled
+     *  lockout of every installed copy, and the origin's own key is not
+     *  pinnable either because no client ever sees it. direct.* is a grey-
+     *  clouded A record to the origin, so what arrives is the origin's own
+     *  Let's Encrypt certificate (verified from outside the host: the key on
+     *  the wire hashes to CERT_PINS[0] on both 443 and 8443).
+     *
+     *  The cost, accepted deliberately: the origin IP is blocked from Russia
+     *  (proven 2026-11-05 from the nginx stream log — TCP completes, then
+     *  every payload byte is dropped), and the Cloudflare path was what
+     *  worked around it. Russian users are expected to run their own node,
+     *  which is what this messenger is for. Nothing about this hostname
+     *  constrains a self-hosted server: a user-added entry is simply not
+     *  pinned, because pinning is per-hostname. */
+    const val SERVER_HOSTNAME = "direct.subrosamessenger.com"
 
     /**
      * SPKI pins for [SERVER_HOSTNAME], injected at build time from the
-     * `SUBROSA_CERT_PINS` property — see the pinning block in
-     * `app/build.gradle.kts` for how to compute one and why they are not in
-     * this repository.
+     * `SUBROSA_CERT_PINS` property, which now DEFAULTS to the project's real
+     * pins rather than to nothing — see the pinning block in
+     * `app/build.gradle.kts` for why they are committed.
      *
      * Empty is a legitimate value in a debug build (localhost, the emulator
      * host, a test server) and an impossible one in a release build: the

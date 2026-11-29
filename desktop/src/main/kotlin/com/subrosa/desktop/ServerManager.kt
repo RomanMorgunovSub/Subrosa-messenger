@@ -56,11 +56,37 @@ object ServerManager {
      *  survives every later language switch. Android fixed this on
      *  2026-11-11 after "Основной сервер" turned up in the English build;
      *  desktop still had the literal. */
-    const val MAIN_SERVER_HOST = "api.subrosamessenger.com"
+    const val MAIN_SERVER_HOST = "direct.subrosamessenger.com"
 
+    /** The Cloudflare-proxied name this used to be, kept only to move
+     *  installs off it. Its certificate is Cloudflare's and cannot be pinned
+     *  (NetworkConfig.SERVER_HOSTNAME says why). Disabled rather than
+     *  deleted, so it stays switchable by hand without being chosen
+     *  automatically. */
+    const val LEGACY_PROXIED_HOST = "api.subrosamessenger.com"
+
+    // 443, not 8443: 8443 was forced by Cloudflare, which proxies only a
+    // fixed set of HTTPS ports. This name bypasses Cloudflare, so the port is
+    // free again, and 443 is the least likely to be blocked.
     private fun getDefaultServers() = listOf(
-        Server(MAIN_SERVER_HOST, 8443, "", true, "ws")
+        Server(MAIN_SERVER_HOST, 443, "", true, "ws")
     )
+
+    /** The URL every connect actually uses, with the move onto the pinnable
+     *  name applied in place, once.
+     *
+     *  It lives here rather than in getServers() because getServers() is
+     *  called by the server-settings dialog and nothing else — a migration
+     *  there would not run until the user happened to open that dialog, while
+     *  doConnect() reads the stored "server_url" key straight out of storage
+     *  and would have gone on using the old proxied name indefinitely. */
+    fun activeServerUrl(fallback: String): String {
+        val stored = DesktopStorage.get(KEY_SERVERS_URL_COMPAT) ?: return fallback
+        if (!stored.contains(LEGACY_PROXIED_HOST)) return stored
+        DesktopStorage.put(KEY_SERVERS_URL_COMPAT, fallback)
+        getServers()   // brings the saved list along with the active URL
+        return fallback
+    }
 
     /** First read after this list-based manager replaces the old single-
      *  field ServerSettingsDialog — if that field already holds a custom
@@ -100,9 +126,16 @@ object ServerManager {
             // Strip the dead Tor address from installs that already hold it,
             // and drop a persisted Russian display name for the main server
             // so it renders in the current language (see getDefaultServers).
-            val cleaned = stored
+            var cleaned = stored
                 .filterNot { it.host == DEAD_ONION_HOST }
                 .map { if (it.host == MAIN_SERVER_HOST) it.copy(name = "") else it }
+                // Disabled, not removed: a disabled entry is never chosen on
+                // its own, so a pinned connection cannot quietly become an
+                // unpinned one, and it is still there to switch to by hand.
+                .map { if (it.host == LEGACY_PROXIED_HOST) it.copy(enabled = false) else it }
+            if (cleaned.none { it.host == MAIN_SERVER_HOST }) {
+                cleaned = cleaned + getDefaultServers()
+            }
             if (cleaned != stored) saveServers(cleaned)
             cleaned
         } catch (e: Exception) {

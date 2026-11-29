@@ -155,10 +155,35 @@ fun rawLocalProperty(name: String): String? {
  * appear. The same inspection already forced `flavorDimensions.add("push")`
  * over `flavorDimensions += "push"` further down.
  */
+/**
+ * The project's own pins, committed on purpose.
+ *
+ * They were deliberately absent before, on the reasoning that a pin is
+ * deployment-specific and does not belong in a public repository. Two facts
+ * changed that. A pin is a hash of a PUBLIC key -- anyone can compute these
+ * from the live server in one openssl pipeline, so keeping them out hid
+ * nothing. And F-Droid's builders pass no Gradle properties at all, so the
+ * build everyone is told to prefer would have been the one build with no
+ * pinning, permanently, while the repository looked as though pinning was
+ * configured.
+ *
+ * First pin: the live key on direct.subrosamessenger.com, kept across
+ * renewals by certbot --reuse-key (deploy/setup-turn.sh's sibling,
+ * deploy/setup-direct-api.sh). Second: an offline backup keypair that has
+ * never been on the server, so losing the server's key is a migration rather
+ * than a permanent outage for every install. Verified from outside the host
+ * on 2026-11-29 -- the key served on 443 and 8443 hashes to the first pin.
+ *
+ * Overriding with -PSUBROSA_CERT_PINS still works, and setting it to an
+ * empty value still fails a release build: the guard below checks the parsed
+ * list, not the property.
+ */
+val DEFAULT_CERT_PINS = "sha256/OkVKItzjo29DQQNXw8OpeHAS/1v56zW+w0jZcijUK7k=,sha256/BPhpVzDQoAV2UgpKuvZeLbuOjgkPIwwckeWgpCv3AE4="
+
 val certPins: List<String> = (
     localProperties.getProperty("SUBROSA_CERT_PINS")
         ?: System.getenv("SUBROSA_CERT_PINS")
-        ?: ""
+        ?: DEFAULT_CERT_PINS
     ).split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
 certPins.forEach {

@@ -393,6 +393,72 @@ the backup in place as `messages.db`, start the server.
 
 ---
 
+## The pinnable API hostname
+
+```bash
+bash deploy/setup-direct-api.sh        # after the DNS record exists
+```
+
+The clients connect to `direct.subrosamessenger.com:443`, not to
+`api.subrosamessenger.com:8443`, and the difference is certificate pinning.
+
+**Why the proxied name cannot be pinned.** Cloudflare terminates the client
+TLS and presents its own edge certificate — measured 2026-11-29:
+`CN=subrosamessenger.com` issued by Google Trust Services, valid 90 days,
+rotated on Cloudflare's schedule without notice and possibly onto a new key. A
+pin on that is a scheduled lockout of every installed copy. The origin's own
+key is not pinnable either, because no client ever sees it.
+
+**The DNS record is the prerequisite and the one thing the script refuses to
+guess at:** an A record for the name, pointing at the host, set to **DNS only**
+(grey cloud). With the orange cloud the certificate would issue, the pin would
+compute, the clients would build — and everything would break weeks later at
+Cloudflare's next rotation. The script aborts unless the name already resolves
+to this host, and asks a public resolver over HTTPS to do it, because this
+host's own stub resolver caches the NXDOMAIN from before the record existed.
+
+**`--reuse-key` is load-bearing.** The pin is the hash of the public key, so it
+survives renewal only if the key does. Without that flag certbot issues a fresh
+key every 60 days and locks out every pinned client. Check it survives:
+
+```bash
+grep reuse_key /etc/letsencrypt/renewal/direct.subrosamessenger.com.conf
+```
+
+**Two pins, always.** The second comes from a keypair generated off this host
+and never stored on it. With one pin, losing the server's key is a permanent
+outage for every install, because the pin is inside the shipped binary; with
+two, it is a migration. Both are committed in the repo
+(`DEFAULT_CERT_PINS` in `app/build.gradle.kts`, `NetworkConfig.CERT_PINS` on
+desktop) — they are hashes of public keys, and F-Droid's builders pass no
+Gradle properties, so a pin left to a property would mean the recommended
+build is the unpinned one.
+
+**Verify from somewhere else, and not in the same second as a reload.** A
+reload hands workers over gradually; for a moment an old worker still answers
+and has no block for the new name, so it serves whatever is the default server
+on that port. That reported the wrong certificate on 443 once while the
+configuration was correct.
+
+```bash
+echo | openssl s_client -connect direct.subrosamessenger.com:443 \
+    -servername direct.subrosamessenger.com 2>/dev/null \
+  | openssl x509 -pubkey -noout \
+  | openssl pkey -pubin -outform der \
+  | openssl dgst -sha256 -binary | openssl base64
+```
+
+That value, prefixed with `sha256/`, must equal the first shipped pin.
+
+**What it costs.** The origin IP is blocked from Russia, and the Cloudflare path
+was the workaround — so the default server is unreachable from there. That is a
+deliberate choice: Russian users are expected to run their own node, which is
+what this software is for. A self-hosted server is never pinned, because
+pinning is per-hostname, so nothing here constrains one. The old proxied name
+stays in the clients' server list as a **disabled** entry: failover skips
+disabled entries, so a pinned connection cannot quietly become an unpinned one,
+and it is still one tap away for someone who needs it.
+
 ## The call relay (STUN + TURN)
 
 One command, on the same host:

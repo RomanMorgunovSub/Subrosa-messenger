@@ -94,6 +94,20 @@ object ServerManager {
             // it, which made deleting it in the UI impossible. Now the
             // opposite — it is removed, because it points at nothing.
             migrated.removeAll { it.host == DEAD_ONION_HOST }
+
+            // Move installs onto the pinnable name (2026-11-29). The old
+            // proxied entry is disabled, not removed: failover only considers
+            // enabled entries, so this cannot silently downgrade a pinned
+            // connection to an unpinned one, and it stays switchable by hand.
+            // Appended rather than inserted, so no stored index shifts.
+            for (i in migrated.indices) {
+                if (migrated[i].host == LEGACY_PROXIED_HOST && migrated[i].enabled) {
+                    migrated[i] = migrated[i].copy(enabled = false)
+                }
+            }
+            if (migrated.none { it.host == MAIN_SERVER_HOST }) {
+                migrated.add(defaults.first())
+            }
             if (migrated != servers) saveServers(context, migrated)
             migrated
         } catch (e: Exception) {
@@ -155,7 +169,16 @@ object ServerManager {
      *  language was current, and then survives every later language switch.
      *  That is exactly what happened — "Основной сервер" showed up in the
      *  English build (found 2026-11-11 while taking store screenshots). */
-    const val MAIN_SERVER_HOST = "api.subrosamessenger.com"
+    const val MAIN_SERVER_HOST = "direct.subrosamessenger.com"
+
+    /** The Cloudflare-proxied name this used to be. Kept only so installs
+     *  that already hold it can be moved off it: its certificate is
+     *  Cloudflare's and cannot be pinned (NetworkConfig.SERVER_HOSTNAME says
+     *  why). It is DISABLED rather than deleted — a disabled entry is skipped
+     *  by failover, so nothing can silently fall back from the pinned name to
+     *  an unpinned one, while someone who needs it can still switch to it by
+     *  hand instead of typing a hostname from memory. */
+    const val LEGACY_PROXIED_HOST = "api.subrosamessenger.com"
 
     /** The Tor entry that used to live here is gone. The hidden service was
      *  lost when the origin host was rebuilt on 2026-11-19 and never
@@ -173,8 +196,13 @@ object ServerManager {
      *  port/path were stored. */
     private const val DEAD_ONION_HOST = "ws://amqvpheooju3fg7tafxkmf73c3vg4xg7nycelepiie6jdjzbsqrvrcqd.onion"
 
+    // 443, not 8443: 8443 was forced by Cloudflare, which only proxies a
+    // fixed set of HTTPS ports. This name bypasses Cloudflare, so the port is
+    // free again, and 443 is the one restrictive networks are least likely to
+    // block. On the server it needs nothing new — 443 already reaches the
+    // nginx stream demuxer whose default route is the local https server.
     private fun getDefaultServers() = listOf(
-        Server(MAIN_SERVER_HOST, 8443, "", true, "ws") // 8443, не 443 — это тот порт, под который реально настроен nginx (sites-available/api) и который Cloudflare поддерживает для проксируемого HTTPS-трафика; более раннее переключение на 443 было по старому комментарию, не по факту инфраструктуры.
+        Server(MAIN_SERVER_HOST, 443, "", true, "ws")
     )
 
     fun addServer(context: Context, server: Server) {

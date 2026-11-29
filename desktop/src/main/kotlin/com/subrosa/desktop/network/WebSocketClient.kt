@@ -1613,12 +1613,21 @@ object WebSocketClient {
             })
             DesktopLog.d("WebSocketClient") { "routing via Tor SOCKS5 (${DesktopTorManager.SOCKS_HOST}:$socksPort)" }
         }
-        if (NetworkConfig.CERT_PIN.isNotEmpty() && NetworkConfig.SERVER_HOSTNAME.isNotEmpty()) {
+        if (NetworkConfig.CERT_PINS.isNotEmpty() && NetworkConfig.SERVER_HOSTNAME.isNotEmpty()) {
             builder.certificatePinner(
-                okhttp3.CertificatePinner.Builder()
-                    .add(NetworkConfig.SERVER_HOSTNAME, NetworkConfig.CERT_PIN)
-                    .build()
+                okhttp3.CertificatePinner.Builder().apply {
+                    // Every pin on the same host: OkHttp accepts a chain that
+                    // matches ANY of them, which is what makes the offline
+                    // backup key a usable recovery path rather than decoration.
+                    NetworkConfig.CERT_PINS.forEach { pin ->
+                        add(NetworkConfig.SERVER_HOSTNAME, pin)
+                    }
+                }.build()
             )
+            DesktopLog.d("WebSocketClient") {
+                "certificate pinning on for ${NetworkConfig.SERVER_HOSTNAME}, " +
+                    "${NetworkConfig.CERT_PINS.size} pins"
+            }
         }
         return builder.build()
     }
@@ -3320,8 +3329,7 @@ object WebSocketClient {
         if (isConnecting) return
         isConnecting = true
         try {
-            val serverUrl = DesktopStorage.get("server_url")
-                ?: DEFAULT_SERVER_URL
+            val serverUrl = ServerManager.activeServerUrl(DEFAULT_SERVER_URL)
 
             if (serverUrl.contains(".onion") || UserStorage.getTorEnabled()) {
                 if (!DesktopTorManager.isAvailable()) {
@@ -3400,7 +3408,7 @@ object WebSocketClient {
     }
 
     private fun doConnectAnonChannel() {
-        val serverUrl = DesktopStorage.get("server_url") ?: DEFAULT_SERVER_URL
+        val serverUrl = ServerManager.activeServerUrl(DEFAULT_SERVER_URL)
         val viaTor = serverUrl.contains(".onion") || UserStorage.getTorEnabled()
         if (viaTor && !DesktopTorManager.isAvailable()) {
             anonChannelConnecting = false
@@ -6071,22 +6079,49 @@ object NetworkConfig {
     // hard-locked to an unreachable host with no way to notice why, until
     // the "Сменить сервер" UI added the same day made the repeated
     // connection failures actually visible.
-    const val SERVER_HOSTNAME = "api.subrosamessenger.com"
-    const val DEFAULT_WS_URL  = "wss://api.subrosamessenger.com:8443/ws"
+    /** The un-proxied name, not api.subrosamessenger.com, and the difference
+     *  is the whole reason pinning can exist at all.
+     *
+     *  api.subrosamessenger.com is proxied by Cloudflare, which terminates
+     *  the client TLS and presents its OWN certificate — measured 2026-11-29:
+     *  CN=subrosamessenger.com issued by Google Trust Services, rotated on
+     *  Cloudflare's schedule without notice. A pin on that is a scheduled
+     *  lockout of every installed copy, and the origin's own key is not
+     *  pinnable either because no client ever sees it. direct.* is a grey-
+     *  clouded A record to the origin, so what arrives is the origin's own
+     *  Let's Encrypt certificate (verified from outside the host: the key on
+     *  the wire hashes to CERT_PINS[0] on both 443 and 8443).
+     *
+     *  The cost, accepted deliberately: the origin IP is blocked from Russia
+     *  (proven 2026-11-05 from the nginx stream log — TCP completes, then
+     *  every payload byte is dropped), and the Cloudflare path was what
+     *  worked around it. Russian users are expected to run their own node,
+     *  which is what this messenger is for. Nothing about this hostname
+     *  constrains a self-hosted server: a user-added entry is simply not
+     *  pinned, because pinning is per-hostname. */
+    const val SERVER_HOSTNAME = "direct.subrosamessenger.com"
+    const val DEFAULT_WS_URL  = "wss://direct.subrosamessenger.com/ws"
 
-    // Corrected again 2026-09-03: the previous pin came from Android's
-    // CertificatePinner.kt — but that whole class is dead code, never
-    // actually called from anywhere. The REAL, live pinning check is
-    // MessengerService.kt's OkHttpClient builder, which reads THIS SAME
-    // constant on Android (also named NetworkConfig.CERT_PIN there) — and
-    // on Android it's "" (empty). Both here and there, `buildOkHttpClient`
-    // only calls certificatePinner() when CERT_PIN is non-empty, so this
-    // faithfully matches Android's actual current (pinning-disabled)
-    // behavior instead of a stale value from unused code. Confirmed live:
-    // the previous non-empty pin didn't match any cert in the real
-    // server's actual chain (leaf/intermediate/root all checked), which
-    // Android would have hit too if its real CERT_PIN weren't empty.
-    const val CERT_PIN = ""
+    /** Two pins, not one, and a list rather than the single CERT_PIN this
+     *  replaces: with one pin, losing that key is a permanent outage for
+     *  every install, because the pin is in the shipped binary. The first is
+     *  the live key on SERVER_HOSTNAME, held across renewals by
+     *  `certbot --reuse-key`; the second is an offline backup keypair that
+     *  has never been on the server.
+     *
+     *  Android carries the same two values, injected from Gradle
+     *  (DEFAULT_CERT_PINS in app/build.gradle.kts). They are hashes of public
+     *  keys, so there is nothing secret about them. Verified from outside the
+     *  host on 2026-11-29: the key served on 443 and 8443 hashes to the
+     *  first.
+     *
+     *  Before this, the constant was "" and the pinning branch below was
+     *  unreachable in every build, while the surrounding code read as though
+     *  pinning were in force. */
+    val CERT_PINS = listOf(
+        "sha256/OkVKItzjo29DQQNXw8OpeHAS/1v56zW+w0jZcijUK7k=",
+        "sha256/BPhpVzDQoAV2UgpKuvZeLbuOjgkPIwwckeWgpCv3AE4="
+    )
 
     /** The project's own coturn, not stun.l.google.com, which every call
      *  queried until 2026-11-29: Google learned the public IP of every
