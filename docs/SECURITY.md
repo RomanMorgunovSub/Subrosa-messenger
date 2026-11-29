@@ -622,19 +622,64 @@ Current design, shaped so that "configured but inert" cannot ship:
 - A single configured pin logs a warning. **Pin the key, not the certificate**: generate the server keypair once, renew with `certbot --reuse-key`, and the SPKI hash survives every renewal. Ship a second pin from an offline backup keypair — with one pin, losing that key is a permanent outage for every installed copy, which is the failure mode that makes people disable pinning entirely.
 - Belt-and-braces: a release build that somehow has no pins logs an error at client construction, so the state is visible in logcat rather than silent.
 
-**Unavailable for the official server while it is CDN-fronted (found 2026-11-11).** Everything above describes a design that cannot currently be used for `api.subrosamessenger.com`, and the releases shipped so far are built with `-PsubrosaAllowUnpinnedRelease=true` because of it.
+**In force since 2026-11-29, on a hostname chosen so that it can be.** For most
+of this project's life the section above described a design that could not be
+used at all, and every release was built with
+`-PsubrosaAllowUnpinnedRelease=true`. The reason was architectural rather than
+an oversight: TLS for `api.subrosamessenger.com` is terminated by
+**Cloudflare**, so the key a client sees is Cloudflare's. Measured against the
+live endpoint on both 443 and 8443: `issuer=C=US, O=Google Trust Services,
+CN=WE1`, `subject=CN=subrosamessenger.com`, 90-day validity — Cloudflare
+Universal SSL, rotated automatically and without reusing the key. Pinning that
+would have broken every installed copy within about three months, which is
+exactly the permanent-outage failure mode the bullets above warn about.
 
-The reason is architectural, not an oversight in the pinning code. TLS for the official hostname is terminated by **Cloudflare**, so the key a client sees is Cloudflare's, not this project's. Checked against the live endpoint on both 443 and 8443: `issuer=C=US, O=Google Trust Services, CN=WE1`, `subject=CN=subrosamessenger.com`, 90-day validity, wildcard SAN — Cloudflare Universal SSL. Cloudflare rotates those certificates automatically and does **not** reuse the key, so the SPKI hash changes on every renewal.
+The fix was the one predicted there: a second hostname with Cloudflare proxying
+**disabled**. `direct.subrosamessenger.com` is a DNS-only A record to the
+origin, so clients reach this project's own nginx and receive its own certbot
+certificate, and that is what both clients now connect to —
+`NetworkConfig.SERVER_HOSTNAME`, port 443 (8443 was only ever forced by
+Cloudflare proxying a fixed set of HTTPS ports). Stood up by
+`deploy/setup-direct-api.sh`, which refuses to run unless the name already
+resolves to the origin, because a certificate issued for a still-proxied name
+would pin the wrong key and fail weeks later.
 
-The advice two bullets above — pin the key, renew with `certbot --reuse-key`, the hash survives — is correct only for a client that reaches this project's own nginx. No shipped client does. Pinning the key observed today would therefore break every installed copy within about three months: precisely the permanent-outage failure mode that bullet warns about.
+Two pins ship, and they are **committed** (`DEFAULT_CERT_PINS` in
+`app/build.gradle.kts`, `NetworkConfig.CERT_PINS` on desktop) rather than left
+to the build property. A pin is the hash of a public key, computable from the
+live server by anyone, so withholding it protected nothing; and F-Droid's
+builders pass no Gradle properties, which would have made the build this
+project recommends the one build with no pinning. The first pin is the live
+key, held across renewals by `certbot --reuse-key`; the second comes from an
+offline backup keypair that has never been on the server, so losing the
+server's key is a migration rather than a permanent outage. The empty-pin-list
+guard still fails a release build, so this cannot regress quietly.
 
-Consequences, stated plainly rather than left implied:
+Verified, and not only by reading the configuration: the key served on 443 and
+8443 hashes to the first pin (checked from outside the host),
+`wss://direct.subrosamessenger.com/ws` returns `101 Switching Protocols` and
+the server's `challenge` frame, `reuse_key` is recorded in the certificate's
+renewal configuration, and two tests in `desktop/src/test` perform real TLS
+handshakes with OkHttp — the shipped pins are accepted and a deliberately
+wrong one is refused with `SSLPeerUnverifiedException`. That second test is
+what distinguishes "pinning is configured" from "pinning is enforced".
 
-- The threat-model row above listing "TLS + certificate pinning + E2EE" against a network attacker currently delivers TLS + E2EE. Pinning contributes nothing today.
-- A network attacker who can obtain a certificate for `subrosamessenger.com` from any CA the device trusts is not stopped by pinning, because there is none. They are still stopped from reading message content, which is end-to-end encrypted with keys the transport never sees; what they gain is metadata and the ability to disrupt.
-- Cloudflare itself terminates TLS and can therefore see all transport metadata. That is already recorded as an accepted trade-off for reaching users in networks where the origin IP is blocked — pinning would not have changed it.
+What this costs, stated plainly because it is a real loss and a deliberate
+choice. The origin IP is blocked from Russia (proven 2026-11-05 from the nginx
+stream log: TCP completes, then every payload byte is dropped), and the
+Cloudflare path was the workaround — so the default server is now unreachable
+from there. The owner's decision, on the grounds that users in that situation
+run their own node, which is what this software exists for. The CDN hostname
+is kept in the clients' server list as a **disabled** entry rather than as an
+active fallback: failover considers only enabled entries, so an attacker who
+blocks the pinned name cannot push a client onto an unpinned path, while
+someone who needs the CDN route can still select it by hand. Choosing it is an
+explicit, visible act that gives up pinning for reachability — the two
+properties stay separated instead of one silently overriding the other.
 
-The intended fix is a second hostname with Cloudflare proxying **disabled**, so clients reach nginx directly and present this project's own certbot certificate, pinned with `--reuse-key` for a stable hash; the CDN hostname stays as an unpinned fallback for networks that block the origin. That splits the two properties instead of trading one for the other, and fits the two-entrance arrangement the deployment already uses. Not implemented yet.
+Cloudflare still terminates TLS on the CDN hostname and can see transport
+metadata for anyone who selects it. That was already an accepted trade-off and
+pinning does not change it.
 
 **Scope, stated explicitly (external review 2026-08-28):** the pin set is
 tied to exactly one hardcoded hostname (`NetworkConfig.SERVER_HOSTNAME` — the project's own official
