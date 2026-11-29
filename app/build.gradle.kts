@@ -120,6 +120,53 @@ fun rawLocalProperty(name: String): String? {
         ?.takeIf { it.isNotEmpty() }
 }
 
+/**
+ * TLS certificate pinning, configured out of band rather than hardcoded.
+ *
+ * Previously `NetworkConfig.CERT_PIN` was an empty `const val`, so the pinning
+ * branch in MessengerService was unreachable and the app silently fell back to
+ * the system CA store — while a second, never-called pinning implementation sat
+ * in the tree holding a real-looking pin. Both halves of that were worse than
+ * having no pinning at all, because the code read as though pinning was in
+ * effect.
+ *
+ * Pins are SPKI hashes in OkHttp's `sha256/BASE64` form, comma-separated,
+ * supplied as `SUBROSA_CERT_PINS` in `local.properties` or the environment —
+ * the same pattern as the signing credentials, and for the same reason: it is
+ * per-deployment and does not belong in a public repository.
+ *
+ * Pin your own key, not the certificate: generate the server keypair once,
+ * renew with `certbot --reuse-key` (or equivalent), and the SPKI hash never
+ * changes across renewals. Always ship at least two pins, the second from an
+ * offline backup keypair — a single pin turns the loss of one key into a
+ * permanent outage for every installed copy.
+ *
+ * Deliberately OUTSIDE the `android { }` block, and it needs to stay outside.
+ * It is a value read from local.properties, not a line of Android DSL, and the
+ * list operations below (`map`, `filter`, `forEach`) are extensions on
+ * Iterable. Called where the innermost implicit receiver is AGP's
+ * `ApplicationExtension`, Android Studio's "Suspicious receiver type"
+ * inspection reports each of them — "this does not apply to the current
+ * receiver of type ApplicationExtension" — because it resolves them against
+ * the enclosing lambda's receiver instead of the explicit one. The build was
+ * never affected (the same Kotlin compiler, run through Gradle, reports
+ * nothing for this file), but three permanent warnings in the IDE train
+ * everyone to ignore the warning list, which is where a real one will later
+ * appear. The same inspection already forced `flavorDimensions.add("push")`
+ * over `flavorDimensions += "push"` further down.
+ */
+val certPins: List<String> = (
+    localProperties.getProperty("SUBROSA_CERT_PINS")
+        ?: System.getenv("SUBROSA_CERT_PINS")
+        ?: ""
+    ).split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+certPins.forEach {
+    require(it.startsWith("sha256/")) {
+        "SUBROSA_CERT_PINS entries must be OkHttp SPKI pins of the form sha256/BASE64, got: $it"
+    }
+}
+
 android {
     namespace = "com.subrosa.messenger"
     compileSdk = 37
@@ -168,38 +215,6 @@ android {
         buildConfig = true
     }
 
-    /**
-     * TLS certificate pinning, configured out of band rather than hardcoded.
-     *
-     * Previously `NetworkConfig.CERT_PIN` was an empty `const val`, so the
-     * pinning branch in MessengerService was unreachable and the app silently
-     * fell back to the system CA store — while a second, never-called pinning
-     * implementation sat in the tree holding a real-looking pin. Both halves of
-     * that were worse than having no pinning at all, because the code read as
-     * though pinning was in effect.
-     *
-     * Pins are SPKI hashes in OkHttp's `sha256/BASE64` form, comma-separated,
-     * supplied as `SUBROSA_CERT_PINS` in `local.properties` or the environment
-     * — the same pattern as the signing credentials above, and for the same
-     * reason: it is per-deployment and does not belong in a public repository.
-     *
-     * Pin your own key, not the certificate: generate the server keypair once,
-     * renew with `certbot --reuse-key` (or equivalent), and the SPKI hash never
-     * changes across renewals. Always ship at least two pins, the second from
-     * an offline backup keypair — a single pin turns the loss of one key into a
-     * permanent outage for every installed copy.
-     */
-    val certPins: List<String> = (
-        localProperties.getProperty("SUBROSA_CERT_PINS")
-            ?: System.getenv("SUBROSA_CERT_PINS")
-            ?: ""
-        ).split(",").map { it.trim() }.filter { it.isNotEmpty() }
-
-    certPins.forEach {
-        require(it.startsWith("sha256/")) {
-            "SUBROSA_CERT_PINS entries must be OkHttp SPKI pins of the form sha256/BASE64, got: $it"
-        }
-    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -395,18 +410,15 @@ androidComponents {
  * `-PsubrosaAllowUnpinnedRelease=true`.
  */
 gradle.taskGraph.whenReady {
-    val pins = (
-        localProperties.getProperty("SUBROSA_CERT_PINS")
-            ?: System.getenv("SUBROSA_CERT_PINS")
-            ?: ""
-        ).split(",").map { it.trim() }.filter { it.isNotEmpty() }
-
+    // certPins, not a second read of the same property: the guard has to be
+    // asking about the exact list that was compiled into BuildConfig.CERT_PINS,
+    // not about a value parsed again by its own copy of the same expression.
     val releaseInGraph = allTasks.any {
         it.project.path == project.path && it.name.contains("Release")
     }
     val override = project.findProperty("subrosaAllowUnpinnedRelease") == "true"
 
-    if (releaseInGraph && pins.isEmpty() && !override) {
+    if (releaseInGraph && certPins.isEmpty() && !override) {
         throw GradleException(
             """
             Release build blocked: SUBROSA_CERT_PINS is empty, so the shipped app
@@ -432,7 +444,7 @@ gradle.taskGraph.whenReady {
         )
     }
 
-    if (releaseInGraph && pins.size == 1) {
+    if (releaseInGraph && certPins.size == 1) {
         logger.warn(
             "WARNING: only one certificate pin is configured. Add a backup pin from an " +
             "offline keypair — with a single pin, losing that key is an unrecoverable " +
