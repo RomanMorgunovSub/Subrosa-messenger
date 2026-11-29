@@ -97,7 +97,14 @@ fun ServerSettingsDialog(onDismiss: () -> Unit) {
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    server.name.ifEmpty { "Сервер ${index + 1}" },
+                                    // Resolved at render, never stored: a name
+                                    // persisted in one language survives every
+                                    // later switch (Android, 2026-11-11).
+                                    if (server.host == ServerManager.MAIN_SERVER_HOST)
+                                        LocalStrings.current.serversBuiltInMain
+                                    else server.name.ifEmpty {
+                                        LocalStrings.current.serversUnnamed(index + 1)
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
                                     color = SubrosaTheme.textPrimary

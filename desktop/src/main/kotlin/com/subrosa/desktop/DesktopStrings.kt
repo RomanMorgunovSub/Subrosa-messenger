@@ -46,6 +46,8 @@ interface Strings {
     val chatsInvalidLinkFormat: String
     val chatsInvalidOrExpiredLink: String
     val chatsOwnInviteCode: String
+    val serversBuiltInMain: String
+    fun serversUnnamed(index: Int): String
     val chatsSavedMessages: String
     val chatVideoPlaybackFailed: String
     val chatsYouPrefix: String
@@ -293,6 +295,8 @@ object RuStrings : Strings {
     override val chatsInvalidLinkFormat = "Неверный формат ссылки"
     override val chatsInvalidOrExpiredLink = "Подпись неверна или код устарел"
     override val chatsOwnInviteCode = "Это ваш аккаунт"
+    override val serversBuiltInMain = "Основной сервер"
+    override fun serversUnnamed(index: Int) = "Сервер $index"
     override val chatsSavedMessages = "Избранное"
     override val chatVideoPlaybackFailed = "Не удалось воспроизвести видео"
     override val chatsYouPrefix = "Вы:"
@@ -536,6 +540,8 @@ object EnStrings : Strings {
     override val chatsInvalidLinkFormat = "Invalid link format"
     override val chatsInvalidOrExpiredLink = "Signature invalid or code expired"
     override val chatsOwnInviteCode = "This is your own account"
+    override val serversBuiltInMain = "Main server"
+    override fun serversUnnamed(index: Int) = "Server $index"
     override val chatsSavedMessages = "Saved messages"
     override val chatVideoPlaybackFailed = "Could not play this video"
     override val chatsYouPrefix = "You:"

@@ -40,6 +40,14 @@ object DesktopVideoCircleRecorder {
     private var frameDir: File? = null
     private var frameCount = 0
     private var lastSavedAtMs = 0L
+    // Wall-clock arrival time of every frame actually written, plus the
+    // moment capture stopped. TARGET_FPS used to be ASSERTED to ffmpeg as
+    // the input rate while nothing guaranteed the camera delivered it: a
+    // webcam that drops to 7-8 fps in poor light (most of them do) produced
+    // half as many frames as claimed, and the circle played back at double
+    // speed. Real timings make the assumption unnecessary. Found live,
+    // 2026-11-29.
+    private val frameTimes = mutableListOf<Long>()
 
     /** Called from webrtc's native capture thread with each downsampled,
      *  square-cropped preview frame — mirrors CallScreen's onLocalVideoFrame
@@ -72,6 +80,7 @@ object DesktopVideoCircleRecorder {
             frameDir = dir
             frameCount = 0
             lastSavedAtMs = 0L
+            frameTimes.clear()
             val s = VideoTrackSink { frame -> onFrame(frame) }
             track.addSink(s)
             factory = f
@@ -115,6 +124,7 @@ object DesktopVideoCircleRecorder {
         try {
             if (ImageIO.write(img, "jpg", file)) {
                 frameCount++
+                frameTimes.add(now)
             } else {
                 DesktopLog.e("DesktopVideoCircleRecorder",
                     "no JPEG writer accepted frame type ${img.type} — frame dropped")
@@ -180,6 +190,41 @@ object DesktopVideoCircleRecorder {
         videoTrack = null; videoSource = null; sink = null; factory = null
     }
 
+    /** Builds the ffmpeg concat-demuxer list for [frameTimes] frames written
+     *  into [dir], the last of them held until [stoppedAtMs].
+     *
+     *  Internal rather than private so a test can check the timings without
+     *  a camera: the defect this replaced was a declared frame rate that
+     *  nothing measured, and "it compiles" would not have caught it.
+     *
+     *  Each frame's duration is the gap to the next one, clamped to
+     *  10..1000 ms — a zero makes ffmpeg reject the list, and a camera stall
+     *  must not turn into a multi-second freeze. The final `file` line is
+     *  repeated on purpose: the demuxer applies a `duration` only to a
+     *  `file` that follows it, so without the repeat the last frame's
+     *  duration is discarded. */
+    internal fun buildConcatList(dir: File, frameTimes: List<Long>, stoppedAtMs: Long): String {
+        val sb = StringBuilder()
+        val count = frameTimes.size
+        for (i in 0 until count) {
+            val next = if (i + 1 < count) frameTimes[i + 1] else stoppedAtMs
+            val secs = ((next - frameTimes[i]).coerceIn(10L, 1000L)) / 1000.0
+            sb.append("file '").append(framePathFor(dir, i)).append("'\n")
+            sb.append("duration ")
+                .append("%.4f".format(java.util.Locale.ROOT, secs))
+                .append('\n')
+        }
+        if (count > 0) {
+            sb.append("file '").append(framePathFor(dir, count - 1)).append("'\n")
+        }
+        return sb.toString()
+    }
+
+    /** Forward slashes because these are absolute Windows paths inside a
+     *  file ffmpeg parses itself (read back with -safe 0). */
+    private fun framePathFor(dir: File, index: Int): String =
+        File(dir, "frame_%05d.jpg".format(index)).absolutePath.replace('\\', '/')
+
     /** Stops capture and muxes the frame sequence + audio into a square
      *  H.264/AAC MP4. Returns the output file, or null if nothing usable
      *  was captured or muxing failed. Blocking (spawns and waits on the
@@ -191,6 +236,9 @@ object DesktopVideoCircleRecorder {
         frameDir = null
         val count = frameCount
         frameCount = 0
+        val times = frameTimes.toList()
+        frameTimes.clear()
+        val stoppedAtMs = System.currentTimeMillis()
 
         if (dir == null || count == 0) {
             dir?.deleteRecursively()
@@ -204,13 +252,35 @@ object DesktopVideoCircleRecorder {
 
             val ffmpegPath = ws.schild.jave.process.ffmpeg.DefaultFFMPEGLocator().executablePath
             val outFile = File(dir.parentFile, "video_circle_${System.currentTimeMillis()}.mp4")
-            val args = mutableListOf(
-                ffmpegPath, "-y",
-                "-framerate", TARGET_FPS.toString(),
-                "-i", File(dir, "frame_%05d.jpg").absolutePath
-            )
+            // The concat demuxer takes an explicit duration per frame, so
+            // the output carries the timing the camera actually produced
+            // rather than the rate we hoped for. Written with forward
+            // slashes and read with -safe 0 because these are absolute
+            // Windows paths. The last entry is repeated deliberately: the
+            // concat demuxer applies a `duration` only to a following
+            // `file`, so without the repeat the final frame's duration is
+            // dropped and that frame is held for one output tick instead.
+            val listFile = File(dir, "frames.txt")
+            val useRealTimings = times.size == count && count >= 2
+            if (useRealTimings) {
+                listFile.writeText(buildConcatList(dir, times, stoppedAtMs))
+            }
+            val args = mutableListOf(ffmpegPath, "-y")
+            if (useRealTimings) {
+                args += listOf("-f", "concat", "-safe", "0", "-i", listFile.absolutePath)
+            } else {
+                // One frame, or a count/timestamp mismatch that should not
+                // happen: fall back to the old fixed-rate input rather than
+                // hand ffmpeg a list that does not describe the directory.
+                args += listOf("-framerate", TARGET_FPS.toString(),
+                               "-i", File(dir, "frame_%05d.jpg").absolutePath)
+            }
             if (hasAudio) args += listOf("-i", audioFile.absolutePath)
-            args += listOf("-c:v", "libx264", "-pix_fmt", "yuv420p")
+            // Re-timed to a constant TARGET_FPS on the way out, so the file
+            // is still a plain CFR clip for the in-app player (which decodes
+            // at a fixed PLAY_FPS) and for Android's.
+            args += listOf("-c:v", "libx264", "-pix_fmt", "yuv420p",
+                           "-r", TARGET_FPS.toString(), "-vsync", "cfr")
             if (hasAudio) args += listOf("-c:a", "aac", "-shortest")
             args += listOf("-movflags", "+faststart", outFile.absolutePath)
 

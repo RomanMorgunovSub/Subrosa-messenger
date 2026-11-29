@@ -34,9 +34,32 @@ object ServerManager {
         }
     }
 
+    /** The Tor entry that used to live here is gone. The hidden service was
+     *  lost when the origin host was rebuilt on 2026-11-19 and never
+     *  recreated: checked on the server 2026-11-29 — `tor` is inactive,
+     *  there is no HiddenServiceDir in torrc and no hostname file under
+     *  /var/lib/tor. The address was still shipped as an ENABLED server, so
+     *  failover could rotate onto it and then sit there connecting to
+     *  nothing (with Tor off the connect call returns immediately and
+     *  silently). Shipping an address that resolves to nobody is also a
+     *  standing invitation: whoever registers that onion key next would be
+     *  handed every client that rotates to it. DEAD_ONION_HOST below strips
+     *  it from installs that already persisted it. */
+    /** One-time cleanup of the dead Tor address (see getDefaultServers).
+     *  Matched on the host alone, so it also catches the entry however its
+     *  port/path were stored. */
+    private const val DEAD_ONION_HOST = "ws://amqvpheooju3fg7tafxkmf73c3vg4xg7nycelepiie6jdjzbsqrvrcqd.onion"
+
+    /** Host of the project's own server. Its display name is deliberately
+     *  left empty and resolved through Strings at render time: a name baked
+     *  in here gets PERSISTED in whatever language was current and then
+     *  survives every later language switch. Android fixed this on
+     *  2026-11-11 after "Основной сервер" turned up in the English build;
+     *  desktop still had the literal. */
+    const val MAIN_SERVER_HOST = "api.subrosamessenger.com"
+
     private fun getDefaultServers() = listOf(
-        Server("api.subrosamessenger.com", 8443, "Основной сервер", true, "ws"),
-        Server("ws://amqvpheooju3fg7tafxkmf73c3vg4xg7nycelepiie6jdjzbsqrvrcqd.onion", 80, "Onion (Tor)", true, "")
+        Server(MAIN_SERVER_HOST, 8443, "", true, "ws")
     )
 
     /** First read after this list-based manager replaces the old single-
@@ -63,7 +86,7 @@ object ServerManager {
         val json = DesktopStorage.get(KEY_SERVERS) ?: return migrateLegacySingleServer()
         return try {
             val array = JSONArray(json)
-            (0 until array.length()).map { i ->
+            val stored = (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
                 Server(
                     host       = obj.getString("host"),
@@ -74,6 +97,14 @@ object ServerManager {
                     accessCode = obj.optString("accessCode", null).takeIf { !it.isNullOrBlank() }
                 )
             }
+            // Strip the dead Tor address from installs that already hold it,
+            // and drop a persisted Russian display name for the main server
+            // so it renders in the current language (see getDefaultServers).
+            val cleaned = stored
+                .filterNot { it.host == DEAD_ONION_HOST }
+                .map { if (it.host == MAIN_SERVER_HOST) it.copy(name = "") else it }
+            if (cleaned != stored) saveServers(cleaned)
+            cleaned
         } catch (e: Exception) {
             getDefaultServers()
         }

@@ -90,10 +90,10 @@ object ServerManager {
                 else s
             }.toMutableList()
 
-            val onionServer = defaults[1]
-            if (migrated.none { it.host == onionServer.host }) {
-                migrated.add(onionServer)
-            }
+            // Was: re-add the Tor entry to every stored list that lacked
+            // it, which made deleting it in the UI impossible. Now the
+            // opposite — it is removed, because it points at nothing.
+            migrated.removeAll { it.host == DEAD_ONION_HOST }
             if (migrated != servers) saveServers(context, migrated)
             migrated
         } catch (e: Exception) {
@@ -157,9 +157,24 @@ object ServerManager {
      *  English build (found 2026-11-11 while taking store screenshots). */
     const val MAIN_SERVER_HOST = "api.subrosamessenger.com"
 
+    /** The Tor entry that used to live here is gone. The hidden service was
+     *  lost when the origin host was rebuilt on 2026-11-19 and never
+     *  recreated: checked on the server 2026-11-29 — `tor` is inactive,
+     *  there is no HiddenServiceDir in torrc and no hostname file under
+     *  /var/lib/tor. The address was still shipped as an ENABLED server, so
+     *  failover could rotate onto it and then sit there connecting to
+     *  nothing (with Tor off the connect call returns immediately and
+     *  silently). Shipping an address that resolves to nobody is also a
+     *  standing invitation: whoever registers that onion key next would be
+     *  handed every client that rotates to it. DEAD_ONION_HOST below strips
+     *  it from installs that already persisted it. */
+    /** One-time cleanup of the dead Tor address (see getDefaultServers).
+     *  Matched on the host alone, so it also catches the entry however its
+     *  port/path were stored. */
+    private const val DEAD_ONION_HOST = "ws://amqvpheooju3fg7tafxkmf73c3vg4xg7nycelepiie6jdjzbsqrvrcqd.onion"
+
     private fun getDefaultServers() = listOf(
-        Server(MAIN_SERVER_HOST, 8443, "", true, "ws"), // 8443, не 443 — это тот порт, под который реально настроен nginx (sites-available/api) и который Cloudflare поддерживает для проксируемого HTTPS-трафика; более раннее переключение на 443 было по старому комментарию, не по факту инфраструктуры.
-        Server("ws://amqvpheooju3fg7tafxkmf73c3vg4xg7nycelepiie6jdjzbsqrvrcqd.onion", 80, "Onion (Tor)", true, "")
+        Server(MAIN_SERVER_HOST, 8443, "", true, "ws") // 8443, не 443 — это тот порт, под который реально настроен nginx (sites-available/api) и который Cloudflare поддерживает для проксируемого HTTPS-трафика; более раннее переключение на 443 было по старому комментарию, не по факту инфраструктуры.
     )
 
     fun addServer(context: Context, server: Server) {
