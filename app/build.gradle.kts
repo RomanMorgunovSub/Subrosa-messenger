@@ -530,7 +530,7 @@ dependencies {
     // WebRTC (P2P звонки)
     implementation("io.getstream:stream-webrtc-android:1.3.10")
     // CameraX (видеокружки)
-    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("androidx.camera:camera-video:1.3.4")
