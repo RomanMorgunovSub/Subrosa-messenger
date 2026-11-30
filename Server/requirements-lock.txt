@@ -26,5 +26,5 @@ websockets==17.4
 cryptography==50.0.2
 cffi==2.1.1
 pycparser==3.12
-miniupnpc==2.3.3
+miniupnpc==2.3.5
 sqlcipher3-binary==0.6.0
