@@ -10,7 +10,7 @@ reporting, so neither of us spends time on a finding that is already recorded.
 
 **Preferred:** GitHub private vulnerability reporting — the *Report a
 vulnerability* button on the [Security
-tab](https://github.com/MoRoKonst/Subrosa-messenger/security). It is private
+tab](https://github.com/RomanMorgunovSub/Subrosa-messenger/security). It is private
 until we publish, it threads, and it does not depend on an inbox being watched.
 
 **Alternative:** `developer@beacon-app.org`. Beacon was this project's

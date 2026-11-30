@@ -389,7 +389,7 @@ Scope and terms: [docs/CONSULTING.md](docs/CONSULTING.md).
 
 ## License
 
-Copyright (C) 2025–2026 MoRoKonst.
+Copyright (C) 2025–2026 Roman Morgunov.
 
 Subrosa Messenger is licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0) — see [LICENSE](LICENSE) for the full text. `SPDX-License-Identifier: AGPL-3.0-or-later`.
 
