@@ -477,7 +477,7 @@ dependencies {
     // messaging library. This is the line that decides F-Droid eligibility;
     // the presence or absence of google-services.json does not, since a
     // missing config file leaves the library linked and merely unconfigured.
-    "gmsImplementation"(platform("com.google.firebase:firebase-bom:33.0.0"))
+    "gmsImplementation"(platform("com.google.firebase:firebase-bom:35.2.0"))
     "gmsImplementation"("com.google.firebase:firebase-messaging-ktx")
 
     // QR сканирование
