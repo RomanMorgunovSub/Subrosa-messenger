@@ -1,5 +1,5 @@
 websockets>=17.4
-cryptography>=50.0.2
+cryptography>=51.0.1
 miniupnpc>=2.3.3
 
 # Опционально: только если нужны push-уведомления через Firebase
